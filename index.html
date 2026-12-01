@@ -638,7 +638,7 @@ function calSheet(){
   })}
 async function nbgRate(cur,date){
   if(cur==='GEL')return 1;
-  try{const r=await fetch('https://nbg.gov.ge/gw/api/ct/monetarypolicy/currencies/ru/json/?currencies='+cur+'&date='+date);const j=await r.json();const c=j[0].currencies[0];return Math.round(c.rate/c.quantity*10000)/10000}catch(e){return null}}
+  try{const r=await fetch('https://nbg.gov.ge/gw/api/ct/monetarypolicy/currencies/en/json/?currencies='+cur+'&date='+date);const j=await r.json();const c=j[0].currencies[0];return Math.round(c.rate/c.quantity*10000)/10000}catch(e){return null}}
 function amtSheet(){
   const date=iso(new Date(incD.y,incD.m,incD.day));
   openSheet(`<h2>Сколько пришло?</h2><p class="muted small" style="margin:0">${fmt(date,true)}</p>
