@@ -108,7 +108,7 @@ h1{font-size:22px;font-weight:800;line-height:1.25}
 .tile.t-ok{background:var(--okB);border-color:transparent}.tile.t-ok .big,.tile.t-ok .st{color:var(--okT)}
 .tile.t-warn{background:var(--warnB);border-color:transparent}.tile.t-warn .big,.tile.t-warn .st{color:var(--warnT)}
 .tile.t-risk{background:var(--riskB);border:2px solid var(--brand)}.tile.t-risk .big,.tile.t-risk .st{color:var(--riskT)}
-.tile.t-none{border:2px dashed var(--line2)}.tile.t-none .st{color:var(--sub)}
+.tile.t-none{border:2px dashed var(--line2)}.tile.t-plain .big{color:var(--sub)}.tile.t-plain .st{color:var(--sub)}.c-plain{color:var(--sub);background:var(--fill)}.tile.t-none .st{color:var(--sub)}
 .tile.t-wait{background:var(--infoB);border-color:transparent}.tile.t-wait .big,.tile.t-wait .st{color:var(--infoT)}
 
 /* buttons (uniform) */
@@ -258,19 +258,19 @@ const IMG={vnzh:IMGDATA['renew'],ptd:IMGDATA['folder'],pass:IMGDATA['passport'],
 
 /* ================= DATA: DOCUMENTS ================= */
 const DOCS={
- vnzh:{nm:'ВНЖ',full:'ВНЖ (ID-карта)',rem:[90,45],hint:'Дата окончания указана на карте ВНЖ.',
+ vnzh:{nm:'ВНЖ',full:'ВНЖ (ID-карта)',rem:[90,30,10,3,1],hint:'Дата окончания указана на карте ВНЖ.',
    why:'Продление ВНЖ подаётся заранее: окно — от 90 до 45 дней до окончания. Мы советуем подавать за 45 дней, чтобы успеть, если попросят документы.',
    act:'Записаться на продление ВНЖ',svc:'vnzh_ext'},
- ptd:{nm:'ПТД',full:'Разрешение на работу (ПТД)',rem:[60,30],hint:'Дата окончания указана в решении о разрешении на работу.',
+ ptd:{nm:'ПТД',full:'Разрешение на работу (ПТД)',rem:[90,30,10,3,1],hint:'Дата окончания указана в решении о разрешении на работу.',
    why:'Без действующего ПТД работать в Грузии иностранцу нельзя, а ВНЖ по работе требует действующего ПТД. Продление лучше начать заранее.',
    act:'Продлить ПТД',svc:'ptd_ext'},
- pass:{nm:'Паспорт',full:'Паспорт',rem:[180],hint:'Дата окончания — на странице с фото.',
+ pass:{nm:'Паспорт',full:'Паспорт',rem:[90,30,10,3,1],hint:'Дата окончания — на странице с фото.',
    why:'Срок паспорта важен для ВНЖ, банков и поездок. Если паспорт скоро заканчивается, ВНЖ могут выдать на меньший срок — проверьте заранее.',
    act:'Спросить специалиста'},
- ins:{nm:'Страховка',full:'Медицинская страховка',rem:[14,3],hint:'Дата окончания — в полисе.',
+ ins:{nm:'Страховка',full:'Медицинская страховка',rem:[90,30,10,3,1],hint:'Дата окончания — в полисе.',
    why:'Для ВНЖ нужна действующая страховка. Напомним за 14 и за 3 дня до окончания полиса.',
    act:'Оформить страховку',svc:'ins'},
- visa:{nm:'Безвиз',full:'Срок пребывания без визы',rem:[30,7],hint:'Укажите последний день, до которого можно находиться в Грузии без ВНЖ.',
+ visa:{nm:'Безвиз',full:'Срок пребывания без визы',rem:[90,30,10,3,1],hint:'Укажите последний день, до которого можно находиться в Грузии без ВНЖ.',
    why:'Срок безвизового пребывания зависит от гражданства. Если планируете остаться — заранее подайте на ВНЖ.',
    act:'Подобрать основание ВНЖ',svc:'vnzh'}
 };
@@ -317,12 +317,14 @@ const SVC=[
 const SVC_BY={};SVC.forEach(g=>g.items.forEach(x=>SVC_BY[x.id]=x));
 
 /* ================= STATE ================= */
-const KEY='dati_state_v1';
+const KEY='dati_state_v2';
+const DEMO=(location.hash.match(/demo=([\w-]+)/)||[])[1]||null;
+const DTHEME=(location.hash.match(/theme=(\w+)/)||[])[1]||'light';
 function blank(name){return{id:Date.now()+Math.random(),name:name||'Я',ie:false,docs:{},inc:[],decl:{}}}
 let S=null;
 function defaults(){return{onb:false,dirs:[],cur:0,people:[blank('Я')],cabinet:'none',plan:'free',tab:'home'}}
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+function save(){if(DEMO)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   try{if(tg&&tg.CloudStorage&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')){const j=JSON.stringify(S);if(j.length<4000)tg.CloudStorage.setItem(KEY,j,()=>{})}}catch(e){}}
 function P(){return S.people[S.cur]||S.people[0]}
 
@@ -352,9 +354,10 @@ function yearIncome(p,y){return p.inc.filter(x=>x.date.startsWith(y+'-')).reduce
 function monthIncome(p,key){return p.inc.filter(x=>x.date.startsWith(key)).reduce((a,x)=>a+x.gel,0)}
 
 /* ================= STATUS LOGIC ================= */
-function docState(k,d){
+function docState(k,d,force){
   if(!d||!d.d)return{c:'none',w:'Укажите дату',big:'—'};
   const n=days(d.d);
+  if(!force&&!tracked())return{c:'plain',w:'Без напоминаний',big:n};
   if(k==='vnzh'&&d.st==='filed')return{c:'wait',w:'Продление подано',big:n};
   if(n<0)return{c:'risk',w:'Срок прошёл',big:n};
   if(n<=30)return{c:'risk',w:'Срочно',big:n};
@@ -368,6 +371,7 @@ function declList(p){ // текущий месяц + 3 прошлых
     const open=new Date(y,m+1,1);
     if(st==='filed'){c='ok';w='Подана'}else if(st==='zero'){c='ok';w='Нулевая подана'}
     else if(dl<since){c='none';w='Отметьте статус'}
+    else if(!tracked()){c='plain';w='Срок '+fmt(dl)}
     else if(t>dl){c='risk';w='Срок прошёл'}
     else if(t<open){c='info';w='Подать с 1 по '+fmt(dl)}
     else{const n=Math.round((dl-t)/864e5);c=n<=5?'risk':n<=10?'warn':'info';w='Подать до '+fmt(dl)}
@@ -384,6 +388,7 @@ function items(p){ // все «дела» с датами
 function overall(p){
   const it=items(p);const has=DOC_KEYS.some(k=>p.docs[k]&&p.docs[k].d);
   if(!has&&!p.ie)return{lab:'Добавьте документы',dot:'',h:'Начните с одного документа',d:'Укажите дату окончания ВНЖ, паспорта или страховки — мы напомним заранее.',art:IMG.bell};
+  if(!tracked())return{lab:'Напоминания выключены',dot:'',h:'Документы сохранены, но Dati за ними не следит',d:'Включите напоминания — и мы предупредим '+LADDER_TXT+'.',art:IMG.bell,off:true};
   const urgent=it.filter(x=>days(x.due)<=30);
   if(urgent.length){const x=urgent[0];const n=days(x.due);
     return{lab:n<0?'Есть просрочка':'Нужно действие',dot:'red',h:x.t+(n<0?' — срок прошёл':' — '+dleft(x.due)),d:'Срок: '+fmt(x.due,true)+'. Нажмите на карточку ниже — покажем, что сделать.',art:IMG.bell}}
@@ -421,53 +426,118 @@ function syncBack(){try{if(!tg||!tg.BackButton)return;if(sheetStack.length||S.su
 if(tg&&tg.BackButton)tg.BackButton.onClick(()=>{if(sheetStack.length)closeSheet();else if(S.sub){S.sub=null;render()}});
 
 /* ================= ONBOARDING ================= */
-let ob={step:0,dirs:[],dates:{},ie:false};
+// шаги: 0 — главная боль, 1 — что у вас есть, 2 — даты (обязательно), 3 — итог, 4 — оплата (7 дней бесплатно)
+let ob={step:0,dirs:[],dates:{},ie:false,visaDays:365};
+const LADDER=[90,30,10,3,1];
+const LADDER_TXT='за 3 месяца, месяц, 10, 3 и 1 день';
+function onbDocs(){return ob.dirs.filter(k=>DOCS[k])}
+function visaEnd(entry,daysAllowed){const d=parse(entry);d.setDate(d.getDate()+daysAllowed-1);return iso(d)}
+function onbReady(){const ks=onbDocs();if(!ks.length)return ob.dirs.includes('ie');return ks.some(k=>ob.dates[k])}
 function renderOnb(){
   $('#nav').hidden=true;
-  const dots='<div class="dots">'+[0,1,2].map(i=>'<i class="'+(i<=ob.step?'on':'')+'"></i>').join('')+'</div>';
+  const dots='<div class="dots">'+[0,1,2,3,4].map(i=>'<i class="'+(i<=ob.step?'on':'')+'"></i>').join('')+'</div>';
   let h='';
   if(ob.step===0){
     h=`<div class="onb">${dots}<div class="logo">${LOGO}<div><b>Dati</b><span>by Documenti</span></div></div>
-    <h1 style="text-align:center">Документы и налоги в Грузии — под контролем</h1>
-    <p class="muted" style="text-align:center;margin:-4px 0 0">Что вы получите:</p>
-    <div class="stack">
-     <div class="res"><img src="${IMG.bell}" alt=""><div><b>Напомним заранее</b><span>ВНЖ, ПТД, паспорт, страховка, безвиз — за 90, 45, 14 и 3 дня</span></div></div>
-     <div class="res"><img src="${IMG.ip}" alt=""><div><b>Декларации ИП без стресса</b><span>Доход в любой валюте → лари по курсу НБГ, налог 1% посчитан</span></div></div>
-     <div class="res"><img src="${IMG.wait}" alt=""><div><b>Лимит 500 000 ₾ на виду</b><span>Сколько заработали за год и сколько осталось</span></div></div>
-     <div class="res"><img src="${IMG.phone}" alt=""><div><b>Живые специалисты</b><span>Батуми, Тбилиси, Кутаиси и удалённо. Русский, английский, итальянский, грузинский</span></div></div>
-     <div class="res"><img src="${IMG.ok}" alt=""><div><b>Вся семья в одном месте</b><span>Сроки супруга, детей и родителей рядом с вашими</span></div></div>
-    </div>
-    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob1">Начать</button></div></div>`;
+    <div class="hero" style="margin-top:6px"><div class="lab"><span class="dot red"></span>Сроки в Грузии</div>
+     <h2 style="padding:0;font-size:22px">Пропущенный срок — это штраф и выдворение из Грузии</h2>
+     <p style="padding:0">Dati напомнит заранее о ВНЖ, разрешении на работу, страховке, безвизе и декларациях ИП — ваших и всей семьи.</p></div>
+    <ul class="ck" style="margin:6px 4px 0">
+     <li>Напоминания ${LADDER_TXT}</li>
+     <li>Практика специалистов Documenti, а не только текст закона</li>
+     <li>Батуми, Тбилиси, Кутаиси и удалённо</li></ul>
+    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob1">Проверить мои сроки — 1 минута</button></div></div>`;
   }else if(ob.step===1){
-    const opts=[['ie','У меня есть ИП','Декларации, налог 1%, лимит',IMG.ip],['vnzh','ВНЖ','Продление за 90–45 дней',IMG.vnzh],['ptd','Разрешение на работу (ПТД)','Срок действия',IMG.ptd],['ins','Медицинская страховка','Напомним за 14 и 3 дня',IMG.ins],['pass','Паспорт','Срок действия',IMG.pass],['visa','Безвиз','Сколько можно находиться без ВНЖ',IMG.visa]];
-    h=`<div class="onb">${dots}<h1>Что у вас есть?</h1><p class="muted" style="margin:-6px 0 0">Отметьте всё, что касается вас. Остальное добавите потом.</p>
+    const opts=[['visa','Безвиз','Въехал по паспорту, ВНЖ ещё нет',IMG.visa],['vnzh','ВНЖ','Карта ВНЖ (ID-карта)',IMG.vnzh],['ptd','Разрешение на работу (ПТД)','Срок действия',IMG.ptd],['ie','У меня есть ИП','Декларации, налог 1%, лимит',IMG.ip],['ins','Медицинская страховка','Срок полиса',IMG.ins],['pass','Паспорт','Срок действия',IMG.pass]];
+    h=`<div class="onb">${dots}<h1>Что у вас есть?</h1><p class="muted" style="margin:-6px 0 0">Отметьте всё, что касается вас.</p>
     <div class="stack">${opts.map(o=>`<button class="chk ${ob.dirs.includes(o[0])?'on':''}" data-dir="${o[0]}"><img src="${o[3]}" alt=""><span class="sp"><span class="t">${o[1]}</span><br><span class="s">${o[2]}</span></span><span class="box">${ob.dirs.includes(o[0])?I.check:''}</span></button>`).join('')}</div>
-    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob2">Дальше</button><button class="link" id="obSkip">Пока ничего нет — хочу оформить</button></div></div>`;
+    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob2" ${ob.dirs.length?'':'disabled'}>Дальше</button><button class="link" id="obSkip">Пока ничего нет — хочу оформить</button></div></div>`;
+  }else if(ob.step===2){
+    const ks=onbDocs();
+    const card=k=>k==='visa'
+      ?`<div class="card pad"><div class="row" style="margin-bottom:10px"><img src="${IMG.visa}" alt="" style="width:36px;height:36px;object-fit:contain"><b class="sp">Дата въезда в Грузию</b></div>
+        <div class="field"><input class="inp" type="date" data-date="visa" value="${ob.dates.visa||''}">
+        <label style="margin-top:6px">Сколько можно находиться без визы</label>
+        <div class="seg" id="vdays"><button data-v="365" class="${ob.visaDays===365?'on':''}">1 год</button><button data-v="90" class="${ob.visaDays===90?'on':''}">90 дней</button></div>
+        <span class="tiny muted">Для многих стран это 1 год. Срок зависит от гражданства — проверьте для своей страны.</span></div></div>`
+      :`<div class="card pad"><div class="row" style="margin-bottom:10px"><img src="${IMG[k]}" alt="" style="width:36px;height:36px;object-fit:contain"><b class="sp">${DOCS[k].full}</b></div>
+        <div class="field"><input class="inp" type="date" data-date="${k}" value="${ob.dates[k]||''}"><span class="tiny muted">Дата окончания. ${DOCS[k].hint}</span></div></div>`;
+    h=`<div class="onb">${dots}<h1>Ваши даты</h1><p class="muted" style="margin:-6px 0 0">По ним считаем, когда действовать. Нужна хотя бы одна дата.</p>
+    <div class="stack">${ks.map(card).join('')}
+    ${ob.dirs.includes('ie')?'<div class="note ok">ИП отмечено: в «Налогах» появятся декларации, налог 1% и лимит 500 000 ₾.</div>':''}</div>
+    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob3" ${onbReady()?'':'disabled'}>Показать мои сроки</button><button class="link" id="obBack">Назад</button></div></div>`;
+  }else if(ob.step===3){
+    const ks=onbDocs().filter(k=>ob.dates[k]);
+    const rows=ks.map(k=>{const end=k==='visa'?visaEnd(ob.dates.visa,ob.visaDays):ob.dates[k];const st=docState(k,{d:end},true);const n=days(end);
+      let when='';if(n>90){const y=new Date(parse(end));y.setDate(y.getDate()-90);when='Станет жёлтым '+fmt(y)}else if(n>30){const r=new Date(parse(end));r.setDate(r.getDate()-30);when='Станет красным '+fmt(r)}else when='Действовать нужно уже сейчас';
+      return `<div class="li" style="cursor:default"><span class="ico"><img src="${IMG[k]}" alt=""></span><span class="sp"><span class="t">${DOCS[k].nm}: до ${fmt(end)}</span><div class="s">${when}</div></span>${chip(st.c,n<0?'срок прошёл':n+' '+plural(n,'день','дня','дней'))}</div>`}).join('');
+    const worst=ks.map(k=>days(k==='visa'?visaEnd(ob.dates.visa,ob.visaDays):ob.dates[k])).sort((a,b)=>a-b)[0];
+    const ok=worst==null||worst>90;
+    h=`<div class="onb">${dots}<h1>${ok?'Сейчас всё в порядке':'Есть срок, за которым нужно следить'}</h1>
+    <p class="muted" style="margin:-6px 0 0">Дато посчитал ваши сроки. Цвет показывает, сколько осталось.</p>
+    ${ks.length?`<div class="card">${rows}</div>`:'<div class="note">Документов с датами пока нет — добавите на главной.</div>'}
+    <div class="note warn"><b>Без напоминаний</b> сроки просто хранятся. Чтобы Dati следил и предупреждал ${LADDER_TXT} — включите Dati Плюс.</div>
+    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob4">Включить напоминания</button><button class="link" id="obFree">Пока только хранить — бесплатно</button></div></div>`;
   }else{
-    const ks=ob.dirs.filter(k=>DOCS[k]);
-    h=`<div class="onb">${dots}<h1>Когда заканчиваются?</h1><p class="muted" style="margin:-6px 0 0">Укажите дату окончания — по ней считаем все напоминания. Не помните — пропустите.</p>
-    <div class="stack">${ks.length?ks.map(k=>`<div class="card pad"><div class="row" style="margin-bottom:10px"><img src="${IMG[k]}" alt="" style="width:36px;height:36px;object-fit:contain"><b class="sp">${DOCS[k].full}</b></div>
-      <div class="field"><input class="inp" type="date" data-date="${k}" value="${ob.dates[k]||''}"><span class="tiny muted">${DOCS[k].hint}</span></div></div>`).join(''):'<div class="note">Сроки документов не выбраны — это нормально. Покажем налоги и услуги, даты добавите на главной.</div>'}
-    ${ob.dirs.includes('ie')?'<div class="note ok">ИП отмечено: на вкладке «Налоги» появятся декларации, налог 1% и лимит 500 000 ₾.</div>':''}
-    </div>
-    <div style="margin-top:auto" class="btns"><button class="btn main" id="ob3">Готово</button><button class="link" id="obBack">Назад</button></div></div>`;
+    h=`<div class="onb">${dots}${paywallHTML()}
+    <div style="margin-top:auto" class="btns"><button class="btn main" id="obTrial">Попробовать 7 дней бесплатно</button><button class="link" id="obFree2">Не сейчас — только хранить</button></div></div>`;
   }
   $('#app').innerHTML=h;
   const a=$('#app');
   a.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{haptic();const k=b.dataset.dir;ob.dirs=ob.dirs.includes(k)?ob.dirs.filter(x=>x!==k):ob.dirs.concat(k);renderOnb()});
-  a.querySelectorAll('[data-date]').forEach(i=>i.onchange=()=>{ob.dates[i.dataset.date]=i.value});
+  a.querySelectorAll('[data-date]').forEach(i=>i.oninput=i.onchange=()=>{ob.dates[i.dataset.date]=i.value;const b=document.getElementById('ob3');if(b)b.disabled=!onbReady()});
+  a.querySelectorAll('#vdays button').forEach(b=>b.onclick=()=>{ob.visaDays=+b.dataset.v;renderOnb()});
+  bindPaywall(a);
   const go=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
   go('ob1',()=>{ob.step=1;renderOnb();scrollTo(0,0)});
-  go('ob2',()=>{ob.step=2;renderOnb();scrollTo(0,0)});
-  go('obSkip',()=>{ob.dirs=[];finishOnb('serv')});
+  go('ob2',()=>{ob.step=onbDocs().length?2:3;renderOnb();scrollTo(0,0)});
+  go('obSkip',()=>{ob.dirs=[];finishOnb('serv','free')});
   go('obBack',()=>{ob.step=1;renderOnb()});
-  go('ob3',()=>{a.querySelectorAll('[data-date]').forEach(i=>{if(i.value)ob.dates[i.dataset.date]=i.value});finishOnb('home')});
+  go('ob3',()=>{if(!onbReady()){toast('Укажите хотя бы одну дату');return}ob.step=3;renderOnb();scrollTo(0,0)});
+  go('ob4',()=>{ob.step=4;renderOnb();scrollTo(0,0)});
+  go('obFree',()=>finishOnb('home','free'));
+  go('obFree2',()=>finishOnb('home','free'));
+  go('obTrial',()=>finishOnb('home','trial'));
 }
-function finishOnb(tab){
+function finishOnb(tab,plan){
   const p=P();p.ie=ob.dirs.includes('ie');
-  Object.keys(ob.dates).forEach(k=>{if(ob.dates[k])p.docs[k]={d:ob.dates[k]}});
-  S.dirs=ob.dirs.slice();S.onb=true;if(!S.since)S.since=iso(today());S.tab=tab;save();haptic('ok');render();scrollTo(0,0);
-  toast(tab==='serv'?'Выберите услугу — менеджер поможет':'Готово! Сроки под контролем')}
+  Object.keys(ob.dates).forEach(k=>{if(!ob.dates[k])return;if(k==='visa')p.docs.visa={d:visaEnd(ob.dates.visa,ob.visaDays),entry:ob.dates.visa,allow:ob.visaDays};else p.docs[k]={d:ob.dates[k]}});
+  S.dirs=ob.dirs.slice();S.onb=true;if(plan)S.plan=plan;if(plan==='trial')S.trialEnd=(()=>{const d=today();d.setDate(d.getDate()+7);return iso(d)})();
+  if(!S.since)S.since=iso(today());S.tab=tab;save();haptic('ok');render();scrollTo(0,0);
+  toast(tab==='serv'?'Выберите услугу — менеджер поможет':plan==='trial'?'Напоминания включены на 7 дней бесплатно':'Документы сохранены')}
+
+/* ================= PAYWALL ================= */
+let payPer='year';
+function paywallHTML(){
+  const mY=Math.round(SUB.year/12),full=SUB.month*12;
+  return `<div style="text-align:center"><img src="${IMG.bell}" alt="" style="width:84px;height:84px;object-fit:contain"></div>
+  <h1 style="text-align:center">7 дней бесплатно</h1>
+  <p class="muted" style="text-align:center;margin:-6px 0 0">Dati следит за каждым сроком и напоминает ${LADDER_TXT}. Отменить можно в любой момент.</p>
+  <div class="card" id="perBox">
+   <button class="li" data-per="year">${radio(payPer==='year')}<span class="sp"><span class="t">Год <span class="chip c-ok" style="margin-left:4px">выгоднее</span></span><div class="s"><s>${full} ₾</s> · ${mY} ₾ в месяц</div></span><span class="v">${SUB.year} ₾</span></button>
+   <button class="li" data-per="month">${radio(payPer==='month')}<span class="sp"><span class="t">Месяц</span><div class="s">Списывается каждый месяц</div></span><span class="v">${SUB.month} ₾</span></button></div>
+  <ul class="ck"><li>Напоминания по всем документам и семье</li><li>Цвета: что в порядке, что скоро, что срочно</li><li>Советы из практики и новости законов</li></ul>
+  <p class="tiny muted" style="text-align:center;margin:0">Карта, Apple Pay или Google Pay. Первые 7 дней ничего не списываем.<br>Тестовая версия: оплата подключится позже.</p>`}
+function radio(on){return `<span style="width:24px;height:24px;border-radius:50%;flex:none;border:2px solid ${on?'var(--brand)':'var(--line2)'};background:${on?'var(--brand)':'transparent'};display:grid;place-items:center">${on?I.check:''}</span>`}
+function bindPaywall(root){root.querySelectorAll('[data-per]').forEach(b=>b.onclick=()=>{payPer=b.dataset.per;haptic();const box=root.querySelector('#perBox');const tmp=document.createElement('div');tmp.innerHTML=paywallHTML();box.replaceWith(tmp.querySelector('#perBox'));bindPaywall(root)})}
+function tracked(){return S.plan==='trial'||S.plan==='plus'}
+
+/* ================= СОВЕТЫ И НОВОСТИ (тексты — со слов владельцев; перед запуском проверит юрист) ================= */
+const NEWS=[
+ {d:'10 ноября 2026',t:'ВНЖ по ИП: «закрыть и открыть ИП заново» больше не работает',x:'Для ВНЖ по ИП, которому больше 3 месяцев, требуют справку об обороте. Новому ИП (до 3 месяцев) оборот не нужен.'},
+ {d:'Практика 2026',t:'При нарушении сроков могут выдворить сразу',x:'Раньше после решения о нарушении давали 10 дней и можно было оставаться в стране. Сейчас, по нашей практике, выдворить могут в тот же день. Не доводите до просрочки.'}
+];
+const TIPS=[
+ {t:'Отказали в разрешении на работу?',x:'По закону можно подать снова позже. На практике подаём на следующий день с новой квитанцией — так вы не теряете месяцы.'},
+ {t:'ВНЖ дают на срок разрешения на работу',x:'Первое разрешение часто выдают на короткий срок — значит, и продление ВНЖ понадобится скоро. Следите за обоими сроками.'},
+ {t:'Продление ВНЖ — за 45 дней',x:'Подать можно в окне от 90 до 45 дней до окончания. Мы советуем не тянуть до последнего дня окна.'}
+];
+function newsSheet(){openSheet(`<h2>Изменения в законах</h2><p class="muted small" style="margin:0 0 10px">Проверяет юрист Documenti и объясняет простыми словами</p>
+  <div class="stack">${NEWS.map(n=>`<div class="card pad"><div class="tiny muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">${n.d}</div><b style="display:block;margin:4px 0">${n.t}</b><span class="small">${n.x}</span></div>`).join('')}</div>
+  <div class="btns" style="margin-top:14px"><button class="btn ghost" id="nq">Как это касается меня?</button></div>`,el=>el.querySelector('#nq').onclick=()=>contact('Здравствуйте! Хочу понять, как новые изменения касаются моих документов.'))}
+function tipsSheet(){openSheet(`<h2>Советы из практики</h2><p class="muted small" style="margin:0 0 10px">То, чего нет в тексте закона</p>
+  <div class="stack">${TIPS.map(n=>`<div class="card pad"><b style="display:block;margin-bottom:4px">${n.t}</b><span class="small">${n.x}</span></div>`).join('')}</div>`)}
+function datoHTML(text){return `<div class="card pad" style="display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:start;margin-top:10px"><span style="width:36px;height:36px">${LOGO.replace('class="d"','width="36" height="36"')}</span><span><b style="font-size:13px;color:var(--brandText)">Дато, помощник Dati</b><br><span class="small">${text}</span></span></div>`}
 
 /* ================= NAV ================= */
 function renderNav(){
@@ -483,7 +553,7 @@ function topBar(){
   let ava=(fn||p.name||'Я').slice(0,1).toUpperCase();
   try{const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;if(u&&u.photo_url)ava='<img src="'+esc(u.photo_url)+'" alt="">'}catch(e){}
   return `<div class="top"><button class="pill" data-act="settings"><span class="ava">${ava}</span>Настройки</button>
-   <button class="pill plain" data-act="sub">${S.plan==='free'?'<span class="plus">Dati Плюс</span>':'<span class="plus">Плюс активен</span>'}</button></div>`}
+   <button class="pill plain" data-act="sub">${S.plan==='free'?'<span class="plus">Включить напоминания</span>':S.plan==='trial'?'<span class="plus">Пробный период</span>':'<span class="plus">Плюс активен</span>'}</button></div>`}
 
 function famBar(){
   if(S.people.length<2)return '';
@@ -497,15 +567,19 @@ function renderHome(){
   h+=`<div class="hero"><img class="art" src="${o.art}" alt="">
    <div class="lab"><span class="dot ${o.dot}"></span>${esc(o.lab)}</div>
    <h2>${esc(o.h)}</h2><p>${esc(o.d)}</p>
-   ${p.ie?`<button class="cab" data-act="cabinet"><span class="ic">${I.key}</span><span class="sp"><b>${cabTxt[0]}</b><span>${cabTxt[1]}</span></span>${I.chev}</button>`:''}
+   ${o.off?`<button class="btn main" data-act="sub" style="margin-top:4px">Включить напоминания — 7 дней бесплатно</button>`:''}
+   ${p.ie&&!o.off?`<button class="cab" data-act="cabinet"><span class="ic">${I.key}</span><span class="sp"><b>${cabTxt[0]}</b><span>${cabTxt[1]}</span></span>${I.chev}</button>`:''}
   </div>`;
+  if(S.plan==='trial'&&S.trialEnd)h+=`<p class="tiny muted" style="margin:8px 4px 0">Пробный период до ${fmt(S.trialEnd)} · <button class="link" data-act="sub" style="display:inline;padding:0">тарифы</button></p>`;
+  h+=datoHTML(o.off?'Я сохранил ваши даты. Включите напоминания — и я предупрежу заранее, чтобы не было штрафа.':it.length?'Следующий шаг: '+esc(it[0].t.toLowerCase())+' — '+fmt(it[0].due)+'. Я напомню '+LADDER_TXT+'.':'Добавьте даты документов — и я начну следить.');
   // 2 ближайших дела
   const top2=it.slice(0,2);
   if(top2.length){
     h+='<div class="sec">Ближайшие дела</div><div class="stack">';
-    top2.forEach((x,i)=>{const d=parse(x.due),n=days(x.due);const c=n<0||n<=30?['var(--riskT)','var(--riskB)']:n<=90?['var(--warnT)','var(--warnB)']:['var(--okT)','var(--okB)'];
-      const rem=x.k==='decl'?'Напомним за 3 дня и в день срока':DOCS[x.k]?'Напомним за '+DOCS[x.k].rem.join(' и ')+' дн.':'';
-      h+=`<button class="nx ${i===0?'first':''}" data-item="${i}">${i===0?'<span class="cue">'+I.check+'</span>':''}
+    const tr=tracked();
+    top2.forEach((x,i)=>{const d=parse(x.due),n=days(x.due);const c=!tr?['var(--sub)','var(--fill)']:n<0||n<=30?['var(--riskT)','var(--riskB)']:n<=90?['var(--warnT)','var(--warnB)']:['var(--okT)','var(--okB)'];
+      const rem=!tr?'напоминания выключены':x.k==='decl'?'напомним за 10, 3 и 1 день':'напомним '+LADDER_TXT;
+      h+=`<button class="nx ${i===0&&tr?'first':''}" data-item="${i}">${i===0&&tr?'<span class="cue">'+I.check+'</span>':''}
        <span class="cal" style="background:${c[1]};color:${c[0]}"><b>${d.getDate()}</b><span>${MS[d.getMonth()]}</span></span>
        <span><span class="t">${esc(x.t)}</span><br><span class="small muted">${dleft(x.due)} · ${rem}</span></span>${I.chev}</button>`});
     h+='</div>'}
@@ -523,6 +597,7 @@ function renderHome(){
      <button class="stat" data-tab2="tax"><b>${money(inc)}</b><span>доход ${y} ›</span></button>
      <button class="stat" data-tab2="tax"><b>${money2(inc*0.01)}</b><span>налог 1% ›</span></button>
      <button class="stat acc" data-tab2="tax"><b>${pct===0?'0':pct.toFixed(pct<10?1:0)}%</b><span>лимита ›</span></button></div>`}
+  h+=`<div class="sec">Новое в законах</div><div class="card"><button class="li" data-act="news"><span class="ico">${I.doc}</span><span class="sp"><span class="t">${esc(NEWS[0].t)}</span><div class="s">${NEWS[0].d} · объясняет юрист Documenti</div></span>${I.chev}</button></div>`;
   // услуги
   h+=`<div class="sec">Услуги в Грузии</div><div class="card">
    ${['turnkey','vnzh_ext','ip'].map(id=>svcRow(SVC_BY[id])).join('')}
@@ -548,18 +623,20 @@ function openDoc(k){
       <div class="kv"><span class="muted">Действует до</span><b>${fmt(d.d,true)}</b></div>
       <div class="kv"><span class="muted">Осталось</span><b>${n<0?'срок прошёл':n+' '+plural(n,'день','дня','дней')}</b></div>
       ${k==='vnzh'?(()=>{const a=new Date(parse(d.d));a.setDate(a.getDate()-90);const b=new Date(parse(d.d));b.setDate(b.getDate()-45);return `<div class="kv"><span class="muted">Окно продления</span><b>${fmt(a)} — ${fmt(b)}</b></div>`})():''}
-      <div class="kv"><span class="muted">Напомним</span><b>за ${D.rem.join(' и ')} дн.</b></div></div>`;
+      <div class="kv"><span class="muted">Напомним</span><b>${tracked()?LADDER_TXT:'выключено'}</b></div></div>`;
     body+=`<div class="note ${st.c==='risk'?'risk':st.c==='warn'?'warn':st.c==='ok'?'ok':''}"><b>Почему эта дата.</b> ${D.why}</div>`;
   }else body+=`<div class="note">${D.hint} Укажите дату — посчитаем, когда действовать, и напомним.</div>`;
   body+=`<div class="field" style="margin-top:14px"><label>Дата окончания</label><input class="inp" type="date" id="docDate" value="${d.d||''}"></div>`;
   if(k==='vnzh'&&d.d)body+=`<button class="chk ${d.st==='filed'?'on':''}" id="vnzhFiled" style="margin-top:10px"><span class="sp"><span class="t">Я уже подал на продление</span><br><span class="s">Покажем статус «ждём решение»</span></span><span class="box">${d.st==='filed'?I.check:''}</span></button>`;
   body+=`<div class="btns" style="margin-top:14px"><button class="btn main" id="docSave">Сохранить дату</button>
-   ${D.svc?`<button class="btn sec2" id="docSvc">${D.act}</button>`:`<button class="btn sec2" id="docAsk">${D.act}</button>`}
+   ${d.d&&days(d.d)<=90?`<button class="btn sec2" id="docAsk">Обсудить со специалистом</button>${D.svc?`<button class="btn ghost" id="docSvc">${D.act}</button>`:''}`:''}
+   ${!tracked()&&d.d?`<button class="btn ghost" id="docSub">Включить напоминания — 7 дней бесплатно</button>`:''}
    ${d.d?'<button class="link" id="docDel">Удалить дату</button>':''}</div>`;
   openSheet(`<img class="art" src="${IMG[k]}" alt=""><h2 style="text-align:center;padding:0">${D.full}</h2><div style="text-align:center">${chip(st.c==='none'?'none':st.c,st.w)}</div>`+body,el=>{
     el.querySelector('#docSave').onclick=()=>{const v=el.querySelector('#docDate').value;if(!v){toast('Выберите дату');return}p.docs[k]=Object.assign({},p.docs[k],{d:v});save();closeSheet();render();haptic('ok');toast('Сохранено. Напомним заранее')};
     const f=el.querySelector('#vnzhFiled');if(f)f.onclick=()=>{p.docs[k].st=p.docs[k].st==='filed'?null:'filed';save();openDoc(k);render()};
     const s=el.querySelector('#docSvc');if(s)s.onclick=()=>{closeSheet();openSvc(D.svc)};
+    const sb=el.querySelector('#docSub');if(sb)sb.onclick=()=>subSheet();
     const a=el.querySelector('#docAsk');if(a)a.onclick=()=>contact('Здравствуйте! Вопрос по документу «'+D.full+'»'+(d.d?' (действует до '+fmt(d.d)+')':'')+'.');
     const del=el.querySelector('#docDel');if(del)del.onclick=()=>{delete p.docs[k];save();closeSheet();render();toast('Дата удалена')};
   })}
@@ -657,7 +734,7 @@ function amtSheet(){
       if(!(a>0)){toast('Введите сумму');return}if(!(r>0)){toast('Укажите курс');return}
       P().inc.push({id:Date.now(),date,amt:a,cur:incD.cur,rate:r,gel:Math.round(a*r*100)/100});save();closeSheet();render();haptic('ok');toast('Доход добавлен: '+money2(a*r))};
     setTimeout(()=>amt.focus(),250);
-    if(incD.cur!=='GEL'&&!incD.rate){const r=await nbgRate(incD.cur,date);if(r){incD.rate=r;rate.value=r;upd()}else{rate.placeholder='например 2.7';el.querySelector('#rateHint').textContent='Не удалось загрузить курс. Введите его с сайта nbg.gov.ge'}}
+    if(!DEMO&&incD.cur!=='GEL'&&!incD.rate){const r=await nbgRate(incD.cur,date);if(r){incD.rate=r;rate.value=r;upd()}else{rate.placeholder='например 2.7';el.querySelector('#rateHint').textContent='Не удалось загрузить курс. Введите его с сайта nbg.gov.ge'}}
     upd()})}
 function incListSheet(){
   const p=P();const l=p.inc.slice().sort((a,b)=>b.date.localeCompare(a.date));
@@ -731,34 +808,30 @@ const FAQ=[
 ];
 function renderHelp(){
   let h=topBar();
-  h+=`<div class="hero"><img class="art" src="${IMG.phone}" alt=""><div class="lab"><span class="dot green"></span>Поддержка</div><h2>Ответим в Telegram</h2><p>Менеджеры на связи каждый день примерно с 10:00 до 18:00. Отвечаем в течение 15 минут.</p></div>
+  h+=`<div class="hero"><img class="art" src="${IMG.phone}" alt=""><div class="lab"><span class="dot green"></span>Дато и менеджеры</div><h2>Ответим в Telegram</h2><p>Менеджеры на связи каждый день примерно с 10:00 до 18:00. Отвечаем в течение 15 минут.</p></div>
    <div class="btns" style="margin-top:12px"><button class="btn main" data-act="manager">Написать менеджеру</button></div>`;
+  h+=`<div class="sec">Закон и практика</div><div class="card">
+   <button class="li" data-act="news"><span class="ico">${I.doc}</span><span class="sp"><span class="t">Изменения в законах</span><div class="s">${NEWS.length} обновления · объясняет юрист Documenti</div></span>${I.chev}</button>
+   <button class="li" data-act="tips"><span class="ico">${I.shield}</span><span class="sp"><span class="t">Советы из практики</span><div class="s">То, чего нет в тексте закона</div></span>${I.chev}</button></div>`;
   h+='<div class="sec">Частые вопросы</div><div class="card">'+FAQ.map((f,i)=>`<button class="li" data-faq="${i}"><span class="sp t">${f[0]}</span>${I.chev}</button>`).join('')+'</div>';
   h+=`<div class="sec">Инструкции</div><div class="card">
    <button class="li" data-act="cabinet"><span class="ico">${I.key}</span><span class="sp"><span class="t">Как подключить кабинет rs.ge</span><div class="s">Под-пользователь за 7 шагов</div></span>${I.chev}</button>
    <button class="li" data-act="addInc"><span class="ico">${I.bank}</span><span class="sp"><span class="t">Как добавить доход</span><div class="s">День → сумма → курс НБГ</div></span>${I.chev}</button></div>`;
   h+=`<div class="sec">Приложение</div><div class="card">
-   <button class="li" data-act="sub"><span class="ico">${I.shield}</span><span class="sp"><span class="t">Dati Плюс</span><div class="s">${SUB.month} ₾ в месяц или ${SUB.year} ₾ в год</div></span>${I.chev}</button>
+   <button class="li" data-act="sub"><span class="ico">${I.shield}</span><span class="sp"><span class="t">Dati Плюс</span><div class="s">${tracked()?'Напоминания включены':'Напоминания выключены · 7 дней бесплатно'}</div></span>${I.chev}</button>
    <button class="li" data-act="family"><span class="ico">${I.users}</span><span class="sp"><span class="t">Семья</span><div class="s">${S.people.length} чел.</div></span>${I.chev}</button>
-   <button class="li" data-act="settings"><span class="ico">${I.gear}</span><span class="sp"><span class="t">Настройки</span><div class="s">Тема, вход заново, данные</div></span>${I.chev}</button></div>`;
+   <button class="li" data-act="settings"><span class="ico">${I.gear}</span><span class="sp"><span class="t">Настройки</span><div class="s">ИП, вход заново, данные</div></span>${I.chev}</button></div>`;
   h+=foot();$('#app').innerHTML=h;bindCommon();
   $('#app').querySelectorAll('[data-faq]').forEach(b=>b.onclick=()=>{const f=FAQ[+b.dataset.faq];openSheet(`<h2>${f[0]}</h2><p style="margin:6px 0 14px;font-size:15px">${f[1]}</p><div class="btns"><button class="btn ghost" id="fq">Остался вопрос — написать</button></div>`,el=>el.querySelector('#fq').onclick=()=>contact('Здравствуйте! Вопрос: '+f[0]))})}
 
 /* ================= SUBSCRIPTION ================= */
 function subSheet(){
-  let per='year';
-  const draw=el=>{el.innerHTML=`<img class="art" src="${IMG.bell}" alt=""><h2 style="text-align:center;padding:0">Dati Плюс</h2>
-   <p class="muted small" style="text-align:center;margin:0 0 12px">Все сроки, налоги и семья — под контролем</p>
-   <div class="card">
-    <button class="li" data-per="year"><span class="box" style="width:24px;height:24px;border-radius:50%;border:2px solid ${per==='year'?'var(--brand)':'var(--line2)'};background:${per==='year'?'var(--brand)':'transparent'};display:grid;place-items:center">${per==='year'?I.check:''}</span><span class="sp"><span class="t">Каждый год</span><div class="s">2 месяца в подарок · ${Math.round(SUB.year/12)} ₾/мес</div></span><span class="v">${SUB.year} ₾</span></button>
-    <button class="li" data-per="month"><span class="box" style="width:24px;height:24px;border-radius:50%;border:2px solid ${per==='month'?'var(--brand)':'var(--line2)'};background:${per==='month'?'var(--brand)':'transparent'};display:grid;place-items:center">${per==='month'?I.check:''}</span><span class="sp"><span class="t">Каждый месяц</span><div class="s">Отмена в любой момент</div></span><span class="v">${SUB.month} ₾</span></button></div>
-   <div class="field" style="margin-top:12px"><label>Промокод</label><input class="inp" id="promo" placeholder="Если есть"></div>
-   <div class="sec">Что входит</div><ul class="ck"><li>Напоминания по ВНЖ, ПТД, паспорту, страховке и безвизу</li><li>Декларации ИП: доход в валюте → лари по курсу НБГ, налог 1%</li><li>Лимит 500 000 ₾ и предупреждение заранее</li><li>Семья: до 6 человек в одном аккаунте</li><li>Подсказки, что делать на каждом шаге</li></ul>
+  const draw=el=>{el.innerHTML=paywallHTML()+`<div class="field" style="margin-top:12px"><label>Промокод</label><input class="inp" id="promo" placeholder="Если есть"></div>
    <div class="note" style="margin-top:12px">Подача декларации специалистом Documenti — отдельная услуга, 150 ₾ в месяц.</div>
-   <div class="note warn" style="margin-top:8px">Оплата картой скоро появится в приложении. Сейчас оформим через менеджера.</div>
-   <div class="btns" style="margin-top:14px"><button class="btn main" id="subGo">Оформить за ${per==='year'?SUB.year:SUB.month} ₾</button></div>`;
-    el.querySelectorAll('[data-per]').forEach(b=>b.onclick=()=>{per=b.dataset.per;haptic();draw(el)});
-    el.querySelector('#subGo').onclick=()=>{const pr=el.querySelector('#promo').value.trim();contact('Здравствуйте! Хочу оформить Dati Плюс — '+(per==='year'?'на год, '+SUB.year:'на месяц, '+SUB.month)+' ₾.'+(pr?' Промокод: '+pr:''))}};
+   <div class="btns" style="margin-top:14px">${tracked()?`<button class="btn ghost" id="subOff">Отключить напоминания</button>`:`<button class="btn main" id="subGo">Попробовать 7 дней бесплатно</button>`}</div>`;
+    bindPaywall(el);el.querySelectorAll('[data-per]').forEach(b=>{const o=b.onclick;b.onclick=()=>{o();}});
+    const g=el.querySelector('#subGo');if(g)g.onclick=()=>{S.plan='trial';const d=today();d.setDate(d.getDate()+7);S.trialEnd=iso(d);save();closeSheet();render();haptic('ok');toast('Напоминания включены на 7 дней бесплатно')};
+    const f=el.querySelector('#subOff');if(f)f.onclick=()=>{S.plan='free';save();closeSheet();render();toast('Напоминания выключены, документы сохранены')}};
   openSheet('',el=>draw(el))}
 
 /* ================= FAMILY / SETTINGS / MISC ================= */
@@ -771,14 +844,13 @@ function familySheet(){
     el.querySelector('#padd').onclick=()=>{const v=el.querySelector('#pn').value.trim();if(!v){toast('Введите имя');return}if(S.people.length>=6){toast('До 6 человек');return}S.people.push(blank(v));S.cur=S.people.length-1;save();closeSheet();render();haptic('ok');toast('Добавили: '+v)}})}
 function settingsSheet(){
   openSheet(`<h2>Настройки</h2><div class="card">
-   <button class="li" data-set="theme"><span class="ico">${I.gear}</span><span class="sp"><span class="t">Тема</span><div class="s">${themeMode==='auto'?'Как в Telegram':themeMode==='dark'?'Тёмная':'Светлая'}</div></span>${I.chev}</button>
+   
    <button class="li" data-set="ie"><span class="ico">${I.tax}</span><span class="sp"><span class="t">У меня есть ИП</span><div class="s">${P().ie?'Включено':'Выключено'}</div></span>${I.chev}</button>
    <button class="li" data-set="onb"><span class="ico">${I.home}</span><span class="sp"><span class="t">Пройти вход заново</span><div class="s">Данные сохранятся</div></span>${I.chev}</button>
    <button class="li" data-set="about"><span class="ico">${I.doc}</span><span class="sp"><span class="t">О приложении</span><div class="s">Dati by Documenti · тестовая версия</div></span>${I.chev}</button></div>
    <div class="btns" style="margin-top:14px"><button class="btn ghost" id="wipe">Удалить мои данные</button></div>`,el=>{
-    el.querySelector('[data-set="theme"]').onclick=()=>{themeMode=themeMode==='auto'?'dark':themeMode==='dark'?'light':'auto';try{localStorage.setItem('dati_theme',themeMode)}catch(e){}applyTheme();settingsSheet()};
     el.querySelector('[data-set="ie"]').onclick=()=>{P().ie=!P().ie;save();render();settingsSheet()};
-    el.querySelector('[data-set="onb"]').onclick=()=>{closeSheet();ob={step:0,dirs:(S.dirs||[]).slice(),dates:{},ie:P().ie};S.onb=false;render()};
+    el.querySelector('[data-set="onb"]').onclick=()=>{closeSheet();ob={step:0,dirs:(S.dirs||[]).slice(),dates:{},ie:P().ie,visaDays:365};S.onb=false;render()};
     el.querySelector('[data-set="about"]').onclick=()=>openSheet(`<div class="logo">${LOGO}<div><b>Dati</b><span>by Documenti</span></div></div><p style="text-align:center" class="muted small">Тестовая версия. Данные хранятся на вашем устройстве и в вашем Telegram.</p><p class="small">Компания: DOCUMENTI.GE LLC, Батуми. Мы не даём гарантий результата — решения принимают государственные органы. Налог по декларации вы платите сами.</p>`);
     el.querySelector('#wipe').onclick=()=>{const b=el.querySelector('#wipe');if(b.dataset.c){S=defaults();ob={step:0,dirs:[],dates:{},ie:false};save();try{tg&&tg.CloudStorage&&tg.CloudStorage.removeItem(KEY)}catch(e){}closeSheet();render();toast('Данные удалены')}else{b.dataset.c=1;b.textContent='Нажмите ещё раз, чтобы удалить';b.style.color='var(--riskT)'}}})}
 function certsSheet(){openSheet(`<h2>Справки</h2><div class="card">
@@ -796,7 +868,7 @@ function bindCommon(){
   const a=$('#app');
   a.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{haptic();const k=b.dataset.act;
     ({settings:settingsSheet,sub:subSheet,cabinet:cabinetSheet,addDoc:addDocSheet,family:familySheet,addPerson:familySheet,
-      manager:()=>contact('Здравствуйте! У меня вопрос.'),addInc:()=>{if(!P().ie){P().ie=true;save();render()}addIncome()},incList:incListSheet,invoice:invoiceSheet,certs:certsSheet,debt:debtSheet}[k]||(()=>{}))()});
+      manager:()=>contact('Здравствуйте! У меня вопрос.'),addInc:()=>{if(!P().ie){P().ie=true;save();render()}addIncome()},incList:incListSheet,invoice:invoiceSheet,certs:certsSheet,debt:debtSheet,news:newsSheet,tips:tipsSheet}[k]||(()=>{}))()});
   a.querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>{haptic();openDoc(b.dataset.doc)});
   a.querySelectorAll('[data-svc]').forEach(b=>b.onclick=()=>{haptic();openSvc(b.dataset.svc)});
   a.querySelectorAll('[data-tab2]').forEach(b=>b.onclick=()=>{haptic();S.tab=b.dataset.tab2;save();render();scrollTo(0,0)});
@@ -805,8 +877,9 @@ function bindCommon(){
 
 /* ================= THEME ================= */
 let themeMode='auto';try{themeMode=localStorage.getItem('dati_theme')||'auto'}catch(e){}
+if(DEMO)themeMode=DTHEME;
 function applyTheme(){
-  const dark=themeMode==='dark'||(themeMode==='auto'&&((tg&&tg.colorScheme==='dark')||(!tg||!tg.initData)&&matchMedia('(prefers-color-scheme: dark)').matches));
+  const dark=false; // решение 02.12: всегда светлая тема
   document.documentElement.classList.toggle('dark',dark);
   const bg=dark?'#121214':'#F3ECE0';
   try{tg&&tg.setHeaderColor&&tg.setHeaderColor(bg);tg&&tg.setBackgroundColor&&tg.setBackgroundColor(bg);tg&&tg.setBottomBarColor&&tg.setBottomBarColor(bg)}catch(e){}}
@@ -829,7 +902,37 @@ function start(stored){
   try{const sp=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param;if(sp&&S.onb&&['home','tax','serv','help'].includes(sp)){S.tab=sp;render()}}catch(e){}
 }
 try{if(tg){tg.ready();tg.expand();tg.onEvent&&tg.onEvent('themeChanged',applyTheme);try{tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}}}catch(e){}
+function demoState(k){
+  const off=n=>{const d=today();d.setDate(d.getDate()+n);return iso(d)};
+  const ym0=n=>{const d=new Date(today().getFullYear(),today().getMonth()+n,1);return d};
+  const inc=(n,day,amt,cur,rate)=>{const d=ym0(n);d.setDate(day);return{id:Math.random(),date:iso(d),amt,cur,rate,gel:Math.round(amt*rate*100)/100}};
+  const p={id:1,name:'Анна',ie:true,docs:{vnzh:{d:off(70)},ins:{d:off(12)},pass:{d:off(800)},ptd:{d:off(200)}},
+    inc:[inc(-2,6,2000,'USD',2.71),inc(-2,21,800,'EUR',3.12),inc(-1,5,2200,'USD',2.70),inc(-1,19,1500,'USD',2.69),inc(0,1,1200,'USD',2.69)],decl:{}};
+  [-2,-3].forEach(n=>{const d2=ym0(n);p.decl[ym(d2.getFullYear(),d2.getMonth())]='filed'});
+  const st=Object.assign(defaults(),{onb:true,dirs:['ie','vnzh','ins','pass','ptd'],since:iso(ym0(-3)),people:[p,{id:2,name:'Марк',ie:false,docs:{vnzh:{d:off(150)},pass:{d:off(400)}},inc:[],decl:{}}],tab:'home'});
+  st.plan='plus';
+  if(k==='home-new'){st.people=[blank('Анна')];st.dirs=[];st.plan='free'}
+  if(k==='home-free'||k==='doc-free'){st.plan='free'}
+  if(k==='tax-noip'){st.people[0].ie=false;}
+  if(k.startsWith('onb'))st.onb=false;
+  const tabs={home:'home','home-new':'home','home-free':'home','doc-free':'home',news:'help',tips:'help',item:'home',doc:'home',adddoc:'home',family:'home',tax:'tax','tax-noip':'tax',decl:'tax','inc-date':'tax','inc-amt':'tax','inc-list':'tax',cabinet:'tax',certs:'tax',invoice:'tax',serv:'serv',svc:'serv',help:'help',faq:'help',sub:'help',settings:'help'};
+  st.tab=tabs[k]||'home';return st}
+function runDemo(k){
+  if(k==='onb1')ob={step:0,dirs:[],dates:{},ie:false};
+  if(k==='onb2')ob={step:1,dirs:['ie','vnzh'],dates:{},ie:false};
+  const pl=n=>{const d=today();d.setDate(d.getDate()+n);return iso(d)};
+  if(k==='onb3')ob={step:2,dirs:['visa','vnzh','ie'],dates:{vnzh:pl(70)},ie:false,visaDays:365};
+  if(k==='onb4')ob={step:3,dirs:['vnzh','ins','ie'],dates:{vnzh:pl(70),ins:pl(150)},ie:false,visaDays:365};
+  if(k==='onb5')ob={step:4,dirs:['vnzh','ins'],dates:{vnzh:pl(70)},ie:false,visaDays:365};
+  if(k.startsWith('onb')){renderOnb();return}
+  const sh={news:newsSheet,tips:tipsSheet,'doc-free':()=>openDoc('vnzh'),item:()=>openItem(items(P())[0]),doc:()=>openDoc('vnzh'),adddoc:addDocSheet,family:familySheet,
+    decl:()=>openDecl(declList(P())[1]),'inc-date':()=>{addIncome();incD.day=5;calSheet()},
+    'inc-amt':()=>{addIncome();incD.day=5;incD.amt='1500';incD.rate=2.69;amtSheet()},'inc-list':incListSheet,
+    cabinet:cabinetSheet,certs:certsSheet,invoice:invoiceSheet,svc:()=>openSvc('turnkey'),sub:subSheet,settings:settingsSheet,
+    faq:()=>{const f=FAQ[4];openSheet(`<h2>${f[0]}</h2><p style="margin:6px 0 14px;font-size:15px">${f[1]}</p><div class="btns"><button class="btn ghost">Остался вопрос — написать</button></div>`)}};
+  if(sh[k]){document.getElementById('sheet').style.transition='none';sh[k]()}}
 (function boot(){
+  if(DEMO){start(demoState(DEMO));runDemo(DEMO);return}
   const local=load();
   try{if(tg&&tg.CloudStorage&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.initData){
     let done=false;const t=setTimeout(()=>{if(!done){done=true;start(local)}},1200);
