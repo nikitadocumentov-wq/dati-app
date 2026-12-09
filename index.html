@@ -658,7 +658,7 @@ function renderTax(){
    <h2>${cur.st?'Подана — всё в порядке':today()>cur.dl?'Срок прошёл — подайте как можно скорее':today()<cur.open?'Подать с 1 по '+fmt(cur.dl):'Подать до '+fmt(cur.dl,true)}</h2>
    <p>Доход за ${MN[cur.m]}: ${money2(cur.sum)}. Налог 1%: ${money2(cur.sum*0.01)}.</p>
    <p style="font-size:13px">Подача — с 1 по 15 число за прошлый месяц. Если 15-е выходной — срок переносится на следующий рабочий день.</p></div>
-   <div class="btns two" style="margin-top:12px"><button class="btn main" data-act="addInc">+ Доход</button><button class="btn sec2" data-decl="${dl.indexOf(cur)}">Декларация</button></div>`;
+   <div class="btns two" style="margin-top:12px"><button class="btn main" data-act="addInc">+ Доход</button><button class="btn sec2" data-decl="${dl.indexOf(cur)}">Декларация</button></div><div class="btns" style="margin-top:8px"><button class="btn ghost" data-act="stmt">Загрузить выписку из банка</button></div>`;
   h+=`<div class="sec">Годовой лимит 500 000 ₾</div><div class="card pad"><div class="row" style="margin-bottom:8px"><b class="sp">${money(inc)}</b><span class="muted small">осталось ${money(Math.max(0,LIMIT-inc))}</span></div><div class="bar"><i style="width:${Math.max(pct,1)}%"></i></div>
    <p class="small muted" style="margin:8px 0 0">${pct>=90?'<b style="color:var(--riskT)">Близко к лимиту.</b> Свяжитесь с нами заранее, чтобы перейти на другой режим без штрафов.':pct>=70?'Больше 70% лимита — стоит заранее обсудить следующий шаг.':'Лимит считается за календарный год. Пока он не превышен — налог 1% с дохода.'}</p></div>`;
   h+=`<div class="sec">Налоги ${y}</div><div class="stats"><button class="stat" data-act="incList"><b>${money(inc)}</b><span>доход ›</span></button><button class="stat"><b>${money2(inc*0.01)}</b><span>налог 1%</span></button><button class="stat" data-act="debt"><b>${S.cabinet==='done'?'0 ₾':'—'}</b><span>долг ›</span></button></div>`;
@@ -682,13 +682,15 @@ function openDecl(x){
    ${x.st?'<div class="note ok">Отмечено как поданная. Квитанцию из rs.ge храните у себя.</div>':''}
    ${x.unk?'<div class="note">Этот месяц был до начала работы с Dati. Отметьте, подана ли декларация — если нет, поможем подать.</div>':''}
    <div class="sec" style="margin-top:14px">Доходы месяца</div>
-   ${list.length?'<div class="card">'+list.map(i=>`<div class="li" style="cursor:default"><span class="ico">${I.bank}</span><span class="sp"><span class="t">${fmt(i.date)}</span><div class="s">${i.amt} ${i.cur}${i.cur!=='GEL'?' × '+i.rate:''}</div></span><span class="v">${money2(i.gel)}</span></div>`).join('')+'</div>':'<div class="note">Доходов за этот месяц нет. Если дохода не было — подаётся нулевая декларация.</div>'}
+   ${list.length?'<div class="card">'+list.map(i=>`<div class="li" style="cursor:default"><span class="ico">${I.bank}</span><span class="sp"><span class="t">${fmt(i.date)}</span><div class="s">${i.amt} ${i.cur}${i.cur!=='GEL'?' × '+i.rate:''}${i.desc?' · '+esc(i.desc):''}</div></span><span class="v">${money2(i.gel)}</span></div>`).join('')+'</div>':'<div class="note">Доходов за этот месяц нет. Если дохода не было — подаётся нулевая декларация.</div>'}
    <div class="btns" style="margin-top:14px">
     <button class="btn main" id="dAsk">${S.plan==='plus'?'Отправить на подачу':'Подать через Documenti — 150 ₾'}</button>
     <button class="btn sec2" id="dInc">+ Добавить доход</button>
+    <button class="btn sec2" id="dSt">Загрузить выписку</button>
     <button class="btn ghost" id="dMark">${x.st?'Снять отметку «подана»':list.length?'Я подал сам — отметить':'Я подал нулевую — отметить'}</button></div>`,el=>{
     el.querySelector('#dAsk').onclick=()=>contact('Здравствуйте! Хочу подать декларацию ИП за '+MN[x.m]+' '+x.y+'.\nДоход за месяц: '+money2(x.sum)+(list.length?' ('+list.length+' поступл.)':', нулевая')+'.');
     el.querySelector('#dInc').onclick=()=>addIncome(x.y,x.m);
+    el.querySelector('#dSt').onclick=()=>stmtSheet();
     el.querySelector('#dMark').onclick=()=>{if(x.st)delete p.decl[x.key];else p.decl[x.key]=list.length?'filed':'zero';save();closeSheet();render();haptic('ok');toast(x.st?'Отметка снята':'Отмечено. Спасибо!')};
   })}
 
@@ -742,6 +744,93 @@ function incListSheet(){
    <div class="btns" style="margin-top:14px"><button class="btn main" id="ilAdd">+ Добавить доход</button></div>`,el=>{
     el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{p.inc=p.inc.filter(i=>String(i.id)!==b.dataset.del);save();render();incListSheet();toast('Удалено')});
     el.querySelector('#ilAdd').onclick=()=>addIncome()})}
+
+
+/* ===== выписка из банка: файл → поступления → курс НБГ → доходы ===== */
+let ST={rows:[],month:null,file:''};
+function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+const XLSX_SRC='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const PDF_SRC='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDF_WORKER='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+function stNum(v){if(typeof v==='number')return v;if(v==null)return NaN;let s=String(v).replace(/[^\d,.\-−]/g,'').replace('−','-');if(!s)return NaN;
+  const c=s.lastIndexOf(','),d=s.lastIndexOf('.');if(c>-1&&d>-1){if(c>d)s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'')}else if(c>-1){s=/,\d{1,2}$/.test(s)?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'')}return parseFloat(s)}
+function stDate(v){if(v instanceof Date&&!isNaN(v))return iso(v);if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return iso(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()))}
+  const s=String(v||'').trim();let m=s.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  m=s.match(/(\d{1,2})[-.\/](\d{1,2})[-.\/](\d{2,4})/);if(m){let y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}return null}
+const ST_RX={date:/date|თარიღ|დათ|дата/i,credit:/credit|incom|inflow|ჩარიცხ|შემოს|кредит|приход|поступ|зачисл/i,debit:/debit|outflow|ჩამოწ|გასავ|дебет|расход|списан/i,
+  amount:/amount|sum\b|თანხ|сумм/i,cur:/currency|ccy|ვალუტ|валют/i,desc:/descr|purpose|detail|narrat|დანიშნ|აღწერ|назнач|описан|коммент/i,party:/payer|sender|partner|counterpart|გამგზავნ|გადამხდ|კონტრაგ|контраг|отправ|платель/i};
+const ST_SKIP=/own account|between (own|your)|საკუთარ|კონვერტ|convers|exchange|конверт|обмен|между свои|cash ?back|refund|возврат|interest|პროცენტ|deposit|депозит/i;
+const CURS=['USD','EUR','GEL','RUB','GBP','TRY','AMD','KZT','UAH','BYN'];
+function stFromTable(rows){
+  let hi=-1,map={};
+  for(let i=0;i<Math.min(rows.length,40);i++){const r=rows[i].map(x=>String(x==null?'':x));const m={};
+    r.forEach((c,j)=>{for(const k in ST_RX){if(m[k]==null&&ST_RX[k].test(c)&&c.length<60)m[k]=j}});
+    if(m.date!=null&&(m.credit!=null||m.amount!=null)){hi=i;map=m;break}}
+  if(hi<0)return null;
+  const head=rows[hi].map(x=>String(x||''));
+  let fileCur=null;const all=rows.slice(0,hi+1).flat().join(' ');for(const c of CURS)if(new RegExp('\\b'+c+'\\b').test(all)){fileCur=c;break}
+  const out=[];
+  for(const r of rows.slice(hi+1)){const date=stDate(r[map.date]);if(!date)continue;
+    let a=NaN;if(map.credit!=null)a=stNum(r[map.credit]);if(!(a>0)&&map.credit==null&&map.amount!=null){a=stNum(r[map.amount])}
+    if(!(a>0))continue;
+    let cur=map.cur!=null?String(r[map.cur]||'').toUpperCase().trim():'';if(!CURS.includes(cur)){const h=head[map.credit!=null?map.credit:map.amount].toUpperCase();cur=CURS.find(c=>h.includes(c))||fileCur||'GEL'}
+    const desc=[map.party!=null?r[map.party]:'',map.desc!=null?r[map.desc]:''].filter(Boolean).join(' · ').toString().slice(0,140);
+    out.push({date,amt:Math.round(a*100)/100,cur,desc,on:!ST_SKIP.test(desc),skip:ST_SKIP.test(desc)})}
+  return out}
+async function stFromPdf(buf){
+  await loadScript(PDF_SRC);const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=PDF_WORKER;
+  const doc=await lib.getDocument({data:buf}).promise;const rows=[];
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();const lines={};
+    tc.items.forEach(it=>{const y=Math.round(it.transform[5]/3)*3;(lines[y]=lines[y]||[]).push({x:it.transform[4],s:it.str})});
+    Object.keys(lines).sort((a,b)=>b-a).forEach(y=>rows.push(lines[y].sort((a,b)=>a.x-b.x).map(o=>o.s).filter(s=>s.trim())))}
+  return stFromTable(rows)}
+async function stRead(file){
+  const name=file.name.toLowerCase();const buf=await file.arrayBuffer();
+  if(name.endsWith('.pdf'))return stFromPdf(buf);
+  if(name.endsWith('.csv')||name.endsWith('.txt')){let t=new TextDecoder('utf-8').decode(buf).replace(/^\uFEFF/,'');const ln=t.split(/\r?\n/).filter(x=>x.trim());
+    const dl=[';','\t',','].sort((a,b)=>ln.slice(0,10).join('').split(b).length-ln.slice(0,10).join('').split(a).length)[0];
+    const rows=ln.map(l=>{const o=[];let c='',q=false;for(const ch of l){if(ch==='"'){q=!q;continue}if(ch===dl&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o});return stFromTable(rows)}
+  await loadScript(XLSX_SRC);const wb=XLSX.read(buf,{type:'array',cellDates:true});
+  for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});const r=stFromTable(rows);if(r&&r.length)return r}
+  return null}
+function stmtSheet(){
+  openSheet(`<img class="art" src="${IMG.decl}" alt=""><h2 style="text-align:center;padding:0">Загрузить выписку</h2>
+   <p class="muted small" style="text-align:center;margin:4px 0 12px">Найдём все поступления, пересчитаем в лари по курсу НБГ на день поступления. Вы проверите и поправите.</p>
+   <ul class="ck"><li>Файл из банка: Excel (.xlsx, .xls), CSV или PDF</li><li>Выписка за месяц или больше — выберете нужный месяц</li><li>Файл не уходит на сервер: всё считается в вашем телефоне</li></ul>
+   <label class="btn main" style="margin-top:16px;display:flex;align-items:center;justify-content:center;cursor:pointer">Выбрать файл<input type="file" id="stFile" accept=".xlsx,.xls,.csv,.pdf" hidden></label>
+   <p class="tiny muted" id="stMsg" style="text-align:center;margin:10px 0 0"></p>`,el=>{
+    el.querySelector('#stFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const msg=el.querySelector('#stMsg');msg.textContent='Читаем выписку…';
+      try{const r=await stRead(f);if(!r||!r.length){msg.innerHTML='<b>Не нашли поступлений в файле.</b> Пришлите файл менеджеру — настроим чтение вашего банка, или добавьте доходы вручную.';return}
+        ST={rows:r,file:f.name,month:null};const ms=[...new Set(r.map(x=>x.date.slice(0,7)))].sort();
+        const t=today();const prev=ym(new Date(t.getFullYear(),t.getMonth()-1,1).getFullYear(),new Date(t.getFullYear(),t.getMonth()-1,1).getMonth());
+        ST.month=ms.includes(prev)?prev:ms[ms.length-1];stReview()}
+      catch(err){msg.innerHTML='<b>Не удалось открыть файл.</b> Попробуйте выгрузить выписку в Excel или CSV.'}}})}
+async function stRates(list){const need={};list.forEach(x=>{if(x.cur!=='GEL'&&!x.rate)need[x.cur+'|'+x.date]=1});
+  await Promise.all(Object.keys(need).map(async k=>{const[c,d]=k.split('|');need[k]=await nbgRate(c,d)}));
+  list.forEach(x=>{if(x.cur==='GEL')x.rate=1;else if(!x.rate)x.rate=need[x.cur+'|'+x.date]||null})}
+function stKey(x){return x.date+'|'+x.amt+'|'+x.cur+'|'+(x.desc||'').slice(0,40)}
+async function stReview(){
+  const ms=[...new Set(ST.rows.map(x=>x.date.slice(0,7)))].sort();const list=ST.rows.filter(x=>x.date.startsWith(ST.month));
+  const p=P();const have=new Set(p.inc.map(i=>i.key).filter(Boolean));
+  let first=true;const draw=()=>{const sc=first?0:$('#sheetIn').scrollTop;if(!first)sheetStack.pop();first=false;const sel=list.filter(x=>x.on&&!have.has(stKey(x)));const tot=sel.reduce((a,x)=>a+(x.rate?x.amt*x.rate:0),0);const [yy,mm]=ST.month.split('-').map(Number);
+    openSheet(`<h2>Поступления за ${MN[mm-1]} ${yy}</h2><p class="muted small" style="margin:0 0 10px">${esc(ST.file)} · найдено ${list.length}. Снимите галочку с того, что не доход: переводы между своими счетами, обмен валюты, возвраты.</p>
+     ${ms.length>1?'<div class="curs" style="margin-bottom:10px">'+ms.map(k=>{const[a,b]=k.split('-').map(Number);return `<button data-m="${k}" class="${k===ST.month?'on':''}">${MN[b-1].slice(0,3)} ${String(a).slice(2)}</button>`}).join('')+'</div>':''}
+     <div class="card">${list.map((x,i)=>{const dup=have.has(stKey(x));return `<div class="li" style="cursor:default;align-items:flex-start;opacity:${x.on&&!dup?1:.55}">
+       <button class="chk-mini" data-i="${i}" aria-label="Учитывать" ${dup?'disabled':''} style="all:unset;cursor:pointer;width:26px;height:26px;border-radius:8px;flex:none;margin-top:2px;display:grid;place-items:center;border:2px solid ${x.on&&!dup?'var(--brand)':'var(--line2)'};background:${x.on&&!dup?'var(--brand)':'transparent'};color:#fff">${x.on&&!dup?I.check:''}</button>
+       <span class="sp" style="min-width:0"><span class="t">${fmt(x.date)}</span><div class="s" style="overflow-wrap:anywhere">${dup?'<b>уже добавлено</b> · ':''}${x.skip?'<b>похоже, не доход</b> · ':''}${esc(x.desc||'без описания')}</div>
+        <div class="s">${x.cur!=='GEL'?(x.rate?'курс НБГ '+x.rate+' → '+money2(x.amt*x.rate):'курс не загрузился — введите в лари'):''}</div></span>
+       <span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><input class="inp" data-a="${i}" inputmode="decimal" value="${x.amt}" style="width:96px;height:36px;text-align:right;padding:0 8px" aria-label="Сумма"><span class="tiny muted">${x.cur}</span></span></div>`}).join('')}</div>
+     <div class="note" style="margin-top:12px"><b>Итого доход: ${money2(tot)}</b> · налог 1%: ${money2(tot*0.01)} · поступлений: ${sel.length}</div>
+     <div class="btns" style="margin-top:14px"><button class="btn main" id="stSave" ${sel.length?'':'disabled'}>Добавить ${sel.length} в доходы</button><button class="link" id="stOther">Другой файл</button></div>`,el=>{
+      el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ST.month=b.dataset.m;stReview()});
+      el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const x=list[+b.dataset.i];x.on=!x.on;haptic();draw()});
+      el.querySelectorAll('[data-a]').forEach(inp=>inp.onchange=()=>{const v=stNum(inp.value);if(v>0){list[+inp.dataset.a].amt=Math.round(v*100)/100;draw()}else toast('Введите сумму')});
+      el.querySelector('#stOther').onclick=()=>stmtSheet();
+      el.querySelector('#stSave').onclick=()=>{let n=0,sum=0;sel.forEach(x=>{if(!x.rate)return;const gel=Math.round(x.amt*x.rate*100)/100;
+        p.inc.push({id:Date.now()+n,date:x.date,amt:x.amt,cur:x.cur,rate:x.rate,gel,src:'bank',desc:(x.desc||'').slice(0,60),key:stKey(x)});n++;sum+=gel});
+        if(!p.ie)p.ie=true;save();closeSheet();render();haptic('ok');toast('Добавлено '+n+' на '+money2(sum))};
+    $('#sheetIn').scrollTop=sc})};
+  draw();await stRates(list);draw()}
 
 /* ===== кабинет rs.ge: под-пользователь ===== */
 function cabinetSheet(){
@@ -868,7 +957,7 @@ function bindCommon(){
   const a=$('#app');
   a.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{haptic();const k=b.dataset.act;
     ({settings:settingsSheet,sub:subSheet,cabinet:cabinetSheet,addDoc:addDocSheet,family:familySheet,addPerson:familySheet,
-      manager:()=>contact('Здравствуйте! У меня вопрос.'),addInc:()=>{if(!P().ie){P().ie=true;save();render()}addIncome()},incList:incListSheet,invoice:invoiceSheet,certs:certsSheet,debt:debtSheet,news:newsSheet,tips:tipsSheet}[k]||(()=>{}))()});
+      manager:()=>contact('Здравствуйте! У меня вопрос.'),addInc:()=>{if(!P().ie){P().ie=true;save();render()}addIncome()},incList:incListSheet,stmt:stmtSheet,invoice:invoiceSheet,certs:certsSheet,debt:debtSheet,news:newsSheet,tips:tipsSheet}[k]||(()=>{}))()});
   a.querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>{haptic();openDoc(b.dataset.doc)});
   a.querySelectorAll('[data-svc]').forEach(b=>b.onclick=()=>{haptic();openSvc(b.dataset.svc)});
   a.querySelectorAll('[data-tab2]').forEach(b=>b.onclick=()=>{haptic();S.tab=b.dataset.tab2;save();render();scrollTo(0,0)});
