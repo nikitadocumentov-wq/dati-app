@@ -684,13 +684,15 @@ function openDecl(x){
    <div class="sec" style="margin-top:14px">Доходы месяца</div>
    ${list.length?'<div class="card">'+list.map(i=>`<div class="li" style="cursor:default"><span class="ico">${I.bank}</span><span class="sp"><span class="t">${fmt(i.date)}</span><div class="s">${i.amt} ${i.cur}${i.cur!=='GEL'?' × '+i.rate:''}${i.desc?' · '+esc(i.desc):''}</div></span><span class="v">${money2(i.gel)}</span><button class="pill plain" data-ddel="${i.id}" style="height:36px;margin-left:6px">Удалить</button></div>`).join('')+'</div>':'<div class="note">Доходов за этот месяц нет. Если дохода не было — подаётся нулевая декларация.</div>'}
    <div class="btns" style="margin-top:14px">
-    <button class="btn main" id="dAsk">${S.plan==='plus'?'Отправить на подачу':'Подать через Documenti — 150 ₾'}</button>
+    ${S.rsTin&&!x.st?'<button class="btn main" id="dRs">Подать в rs.ge через Dati</button>':''}
+    <button class="btn ${S.rsTin&&!x.st?'sec2':'main'}" id="dAsk">${S.plan==='plus'?'Отправить на подачу':'Подать через Documenti — 150 ₾'}</button>
     <button class="btn sec2" id="dInc">+ Добавить доход</button>
     <button class="btn sec2" id="dSt">Загрузить выписку</button>
     <button class="btn ghost" id="dMark">${x.st?'Снять отметку «подана»':list.length?'Я подал сам — отметить':'Я подал нулевую — отметить'}</button></div>`,el=>{
     el.querySelector('#dAsk').onclick=()=>contact('Здравствуйте! Хочу подать декларацию ИП за '+MN[x.m]+' '+x.y+'.\nДоход за месяц: '+money2(x.sum)+(list.length?' ('+list.length+' поступл.)':', нулевая')+'.');
     el.querySelector('#dInc').onclick=()=>addIncome(x.y,x.m);
     el.querySelector('#dSt').onclick=()=>stmtSheet();
+    const dRs=el.querySelector('#dRs');if(dRs)dRs.onclick=()=>rsSheet(x);
     el.querySelectorAll('[data-ddel]').forEach(b=>b.onclick=()=>{p.inc=p.inc.filter(i=>String(i.id)!==b.dataset.ddel);save();render();const nx=declList(p).find(d=>d.key===x.key);sheetStack.pop();openDecl(nx||x);toast('Доход удалён')});
     el.querySelector('#dMark').onclick=()=>{if(x.st)delete p.decl[x.key];else p.decl[x.key]=list.length?'filed':'zero';save();closeSheet();render();haptic('ok');toast(x.st?'Отметка снята':'Отмечено. Спасибо!')};
   })}
@@ -850,30 +852,77 @@ async function stReview(){
     $('#sheetIn').scrollTop=sc})};
   draw();await stRates(list);draw()}
 
-/* ===== кабинет rs.ge: под-пользователь ===== */
+/* ===== кабинет rs.ge: специалист Dati (как «Физическое лицо») ===== */
+const RS_API='https://dati-rs.nikitadocumentov.workers.dev';
 function cabinetSheet(){
-  openSheet(`<img class="art" src="${IMG.vnzh}" alt="" style="display:none"><h2>Подключить кабинет rs.ge</h2>
-   <p class="muted small" style="margin:0 0 12px">Через официальную функцию налоговой — <b>под-пользователя</b> (второй логин к вашему кабинету с ограниченными правами). Ваш основной пароль нам не нужен, доступ можно отключить в любой момент.</p>
-   <div class="seg" id="cabSeg"><button class="on" data-m="me">Создам сам</button><button data-m="help">Помогите мне</button></div>
-   <div id="cabBody" style="margin-top:14px"></div>`,el=>{
-    const body=el.querySelector('#cabBody');
-    const me=()=>`<ol class="steps">
-      <li><span>Войдите в кабинет на <b>eservices.rs.ge</b> своим логином и кодом из SMS. Справа внизу можно включить English.</span></li>
-      <li><span>В меню слева откройте <b>«Управление пользователями»</b> <span class="ka">მომხმარებლების მართვა</span>.</span></li>
-      <li><span>Нажмите <b>«Новый пользователь»</b> <span class="ka">ახალი მომხმარებელი</span>.</span></li>
-      <li><span>Выберите тип <b>«Под-пользователь»</b> <span class="ka">ქვე-მომხმარებელი</span> и оставьте галочку «Активный пользователь».</span></li>
-      <li><span>Заполните только: <b>имя и фамилию</b> (например, Documenti), <b>логин</b>, <b>пароль</b>, <b>e-mail</b>. Остальные поля не трогайте.</span></li>
-      <li><span>Ниже отметьте права: <b>декларации</b> (просмотр и подача) и <b>просмотр карточки налогоплательщика</b>. Права на оплату не давайте.</span></li>
-      <li><span>Нажмите <b>«Сохранить»</b> <span class="ka">შენახვა</span> и отправьте логин и пароль под-пользователя менеджеру в Telegram.</span></li></ol>
-      <div class="note warn" style="margin-top:12px">Названия пунктов в кабинете иногда меняются. Не получается — нажмите «Помогите мне», менеджер подключит вместе с вами.</div>
-      <div class="btns" style="margin-top:14px"><button class="btn main" id="cabSent">Я создал — отправить менеджеру</button></div>`;
-    const help=()=>`<ul class="ck"><li>Менеджер напишет вам в Telegram</li><li>Вместе создадите под-пользователя — 10 минут</li><li>Подключение бесплатное</li><li>Отключить доступ можно в любой момент в том же разделе</li></ul>
-      <div class="btns" style="margin-top:14px"><button class="btn main" id="cabReq">Отправить заявку</button></div>`;
-    const draw=m=>{body.innerHTML=m==='me'?me():help();
-      const a=body.querySelector('#cabSent');if(a)a.onclick=()=>{S.cabinet='requested';save();render();contact('Здравствуйте! Я создал под-пользователя в кабинете rs.ge для Documenti. Пришлю логин и пароль здесь.')};
-      const b=body.querySelector('#cabReq');if(b)b.onclick=()=>{S.cabinet='requested';save();render();contact('Здравствуйте! Помогите подключить мой кабинет rs.ge (создать под-пользователя).')}};
-    el.querySelectorAll('#cabSeg button').forEach(b=>b.onclick=()=>{el.querySelectorAll('#cabSeg button').forEach(x=>x.classList.toggle('on',x===b));draw(b.dataset.m)});
-    draw('me')})}
+  openSheet(`<h2>Подключить кабинет rs.ge</h2>
+   <p class="muted small" style="margin:0 0 12px">Вы добавляете специалиста Dati помощником в свой кабинет. Пароль от кабинета нам не нужен, отключить можно в любой момент.</p>
+   <ol class="steps">
+    <li><span>Войдите на <b>eservices.rs.ge</b> как обычно. Слева внизу — <b>English version</b>.</span></li>
+    <li><span>В меню слева: <span class="ka">ქვე-მომხმარებლის უფლებების მართვა</span> → <b>New user</b>.</span></li>
+    <li><span>Тип — <span class="ka">ფიზიკური პირი</span> (физическое лицо). В <b>personal number</b> — номер специалиста Dati (его даст менеджер), имя появится само. Position — <b>accountant</b>.</span></li>
+    <li><span>Отметьте права: <b>месячная декларация малого бизнеса</b> (Read, создание, delete, Submit), <b>Notifications</b>, <b>applications</b>, <b>учёт и отчётность</b> (Read), <b>карточка налогоплательщика</b> (Read). Больше ничего.</span></li>
+    <li><span>Нажмите <b>save</b> и впишите ниже свой налоговый номер.</span></li>
+    <li><span>Отключить: в том же разделе удалите специалиста.</span></li></ol>
+   <div class="field" style="margin-top:14px"><label>Ваш налоговый номер (ИП)</label><input class="inp" id="rsTin" inputmode="numeric" maxlength="11" placeholder="9 или 11 цифр" value="${esc(S.rsTin||'')}"></div>
+   <div class="btns" style="margin-top:14px"><button class="btn main" id="rsSave">Готово — кабинет подключён</button>
+    <button class="btn ghost" id="rsHelp">Не получается — помогите</button>
+    ${S.rsTin?'<button class="link" id="rsOff">Отключить кабинет в Dati</button>':''}</div>`,el=>{
+    el.querySelector('#rsSave').onclick=()=>{const v=el.querySelector('#rsTin').value.replace(/\D/g,'');if(!/^\d{9}$|^\d{11}$/.test(v)){toast('Налоговый номер: 9 или 11 цифр');return}
+      S.rsTin=v;S.cabinet='done';save();closeSheet();render();haptic('ok');toast('Кабинет подключён')};
+    el.querySelector('#rsHelp').onclick=()=>contact('Здравствуйте! Помогите подключить кабинет rs.ge к Dati.');
+    const off=el.querySelector('#rsOff');if(off)off.onclick=()=>{delete S.rsTin;S.cabinet='none';save();closeSheet();render();toast('Отключено. Удалите специалиста и в rs.ge')};
+  })}
+
+async function rsCall(path,body){
+  const initData=tg&&tg.initData;if(!initData)throw new Error('Откройте Dati из Telegram-бота');
+  const r=await fetch(RS_API+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({initData},body||{}))});
+  const j=await r.json().catch(()=>({error:'Сервер не ответил'}));if(!r.ok||j.error)throw new Error(j.error||('Ошибка '+r.status));return j}
+let RS={};
+function rsSheet(x){
+  const p=P();const list=p.inc.filter(i=>i.date.startsWith(x.key));
+  const crypto=list.filter(i=>i.crypto).reduce((a,i)=>a+i.gel,0);
+  RS={x,sid:null,step:'confirm',inc20:Math.round((x.sum-crypto)*100)/100,inc21:Math.round(crypto*100)/100,log:[],shot:null,text:''};
+  rsDraw()}
+function rsDraw(){
+  const x=RS.x;const shotH=RS.shot?`<details style="margin-top:10px"><summary class="small muted">Как это выглядит в rs.ge</summary><img src="${RS.shot}" alt="Экран rs.ge" style="width:100%;border-radius:12px;margin-top:8px;border:1px solid var(--line)"></details>`:'';
+  const logH=RS.log.length?`<div class="note" style="margin-top:10px;font-size:13px">${RS.log.map(esc).join('<br>')}</div>`:'';
+  let body='';
+  if(RS.step==='confirm')body=`<p class="muted small" style="margin:0 0 10px">Проверьте суммы. Dati войдёт в rs.ge, откроет декларацию, включит автозаполнение и впишет их. Подача — только после вашего нажатия.</p>
+    <div class="card pad"><div class="kv"><span class="muted">Кабинет</span><b>${esc(S.rsTin)}</b></div><div class="kv"><span class="muted">Период</span><b>${MN[x.m]} ${x.y}</b></div></div>
+    <div class="field" style="margin-top:12px"><label>Строка 20 — безнал (на карту/счёт), ₾</label><input class="inp" id="r20" inputmode="decimal" value="${RS.inc20}"></div>
+    <div class="field" style="margin-top:10px"><label>Строка 21 — доход в крипте, ₾</label><input class="inp" id="r21" inputmode="decimal" value="${RS.inc21}"></div>
+    <div class="btns" style="margin-top:14px"><button class="btn main" id="rGo">Войти в rs.ge и заполнить</button></div>`;
+  else if(RS.step==='busy')body=`<div class="note"><b>${esc(RS.busy||'Работаем…')}</b><br>Это займёт до минуты, не закрывайте окно.</div>`;
+  else if(RS.step==='code')body=`<div class="note warn"><b>Код из SMS.</b> rs.ge отправил код на телефон специалиста Dati. Введите его.</div>
+    <div class="field" style="margin-top:12px"><label>Код</label><input class="inp" id="rCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>
+    <div class="btns" style="margin-top:14px"><button class="btn main" id="rCodeGo">Отправить код</button></div>`;
+  else if(RS.step==='review')body=`<div class="note ok"><b>Декларация заполнена, но ещё НЕ подана.</b> Проверьте снимок экрана rs.ge ниже.</div>
+    <div class="card pad" style="margin-top:10px"><div class="kv"><span class="muted">Строка 20</span><b>${money2(RS.inc20)}</b></div><div class="kv"><span class="muted">Строка 21</span><b>${money2(RS.inc21)}</b></div><div class="kv"><span class="muted">Налог 1%</span><b>${money2((RS.inc20+RS.inc21)*0.01)}</b></div></div>
+    <div class="btns" style="margin-top:14px"><button class="btn main" id="rSend">Подать декларацию</button><button class="btn ghost" id="rCancel">Не подавать — закрыть</button></div>`;
+  else if(RS.step==='done')body=`<div class="note ok"><b>Готово.</b> Проверьте снимок: статус декларации в rs.ge.</div><div class="btns" style="margin-top:14px"><button class="btn main" id="rClose">Закрыть</button></div>`;
+  else if(RS.step==='error')body=`<div class="note risk"><b>Не получилось.</b> ${esc(RS.err||'')}</div><div class="btns" style="margin-top:14px"><button class="btn main" id="rRetry">Попробовать ещё раз</button><button class="btn ghost" id="rHelp">Подать через менеджера</button></div>`;
+  openSheet(`<h2>Подача в rs.ge (тест)</h2>`+body+logH+shotH,el=>{
+    const q=s=>el.querySelector(s);const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'))||0;
+    if(q('#rGo'))q('#rGo').onclick=async()=>{RS.inc20=num(q('#r20').value);RS.inc21=num(q('#r21').value);await rsLogin()};
+    if(q('#rCodeGo'))q('#rCodeGo').onclick=async()=>{const c=q('#rCode').value.trim();if(!c){toast('Введите код');return}
+      RS.step='busy';RS.busy='Проверяем код';rsRedraw();try{const r=await rsCall('code',{sid:RS.sid,code:c});RS.shot=r.shot;if(r.state==='ok')await rsPrepare();else{RS.step='error';RS.err='Код не принят. Попробуйте ещё раз.';rsRedraw()}}catch(e){rsErr(e)}};
+    if(q('#rSend'))q('#rSend').onclick=async()=>{const b=q('#rSend');if(!b.dataset.c){b.dataset.c=1;b.textContent='Точно подать? Нажмите ещё раз';return}
+      RS.step='busy';RS.busy='Подаём декларацию';rsRedraw();try{const r=await rsCall('submit',{sid:RS.sid,confirm:'ПОДАТЬ'});RS.shot=r.shot;RS.log.push('кнопка подачи: '+(r.clicked||'не найдена'));
+        if(r.clicked){P().decl[RS.x.key]=(RS.inc20+RS.inc21)>0?'filed':'zero';save();render()}RS.step='done';rsRedraw()}catch(e){rsErr(e)}};
+    if(q('#rCancel'))q('#rCancel').onclick=()=>{rsCall('close',{sid:RS.sid}).catch(()=>{});closeSheet();toast('Не подано. Черновик остался в rs.ge')};
+    if(q('#rClose'))q('#rClose').onclick=()=>{rsCall('close',{sid:RS.sid}).catch(()=>{});closeSheet()};
+    if(q('#rRetry'))q('#rRetry').onclick=()=>{RS.step='confirm';RS.log=[];rsRedraw()};
+    if(q('#rHelp'))q('#rHelp').onclick=()=>contact('Здравствуйте! Хочу подать декларацию ИП за '+MN[RS.x.m]+' '+RS.x.y+'. Доход: '+money2(RS.inc20+RS.inc21)+'.');
+  })}
+function rsRedraw(){sheetStack.pop();rsDraw()}
+function rsErr(e){RS.step='error';RS.err=String(e.message||e);rsRedraw()}
+async function rsLogin(){RS.step='busy';RS.busy='Входим в rs.ge';rsRedraw();
+  try{const r=await rsCall('start',{});RS.sid=r.sid;RS.shot=r.shot;
+    if(r.state==='code'){RS.step='code';rsRedraw()}else if(r.state==='ok')await rsPrepare();else{RS.step='error';RS.err='rs.ge не пустил: проверьте логин специалиста';rsRedraw()}}catch(e){rsErr(e)}}
+async function rsPrepare(){RS.step='busy';RS.busy='Открываем и заполняем декларацию';rsRedraw();
+  try{const r=await rsCall('prepare',{sid:RS.sid,tin:S.rsTin,ym:RS.x.key,inc20:RS.inc20,inc21:RS.inc21});RS.shot=r.shot;RS.log=r.log||[];
+    if(r.ok){RS.step='review'}else{RS.step='error';RS.err=r.error||'ошибка'}rsRedraw()}catch(e){rsErr(e)}}
 
 /* ================= SERVICES ================= */
 function renderServ(){
@@ -1040,7 +1089,7 @@ function runDemo(k){
     cabinet:cabinetSheet,certs:certsSheet,invoice:invoiceSheet,svc:()=>openSvc('turnkey'),sub:subSheet,settings:settingsSheet,
     faq:()=>{const f=FAQ[4];openSheet(`<h2>${f[0]}</h2><p style="margin:6px 0 14px;font-size:15px">${f[1]}</p><div class="btns"><button class="btn ghost">Остался вопрос — написать</button></div>`)}};
   if(sh[k]){document.getElementById('sheet').style.transition='none';sh[k]()}}
-const APP_V='20261209-5';
+const APP_V='20261209-6';
 async function checkUpdate(force){try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());const m=t.match(/const APP_V='([^']+)'/);
   if(m&&(force||m[1]!==APP_V)){let done='';try{done=sessionStorage.getItem('dati_up')||''}catch(e){}if(!force&&done===m[1])return false;try{sessionStorage.setItem('dati_up',m[1])}catch(e){}
     location.replace(location.pathname+'?v='+m[1]+'-'+Date.now()+location.hash);return true}}catch(e){}return false}
