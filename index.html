@@ -814,13 +814,13 @@ function stmtSheet(){
    <p class="muted small" style="text-align:center;margin:4px 0 12px">Найдём все поступления, пересчитаем в лари по курсу НБГ на день поступления. Вы проверите и поправите.</p>
    <ul class="ck"><li>Файл из банка: Excel (.xlsx, .xls), CSV или PDF</li><li>Выписка за месяц или больше — выберете нужный месяц</li><li>Файл не уходит на сервер: всё считается в вашем телефоне</li></ul>
    <label class="btn main" style="margin-top:16px;display:flex;align-items:center;justify-content:center;cursor:pointer">Выбрать файл<input type="file" id="stFile" accept=".xlsx,.xls,.csv,.pdf" hidden></label>
-   <p class="tiny muted" id="stMsg" style="text-align:center;margin:10px 0 0"></p>`,el=>{
+   <p class="tiny muted" id="stMsg" style="text-align:center;margin:10px 0 0"></p><p class="tiny muted" style="text-align:center;margin:6px 0 0;opacity:.6">версия чтения 3 · TBC PDF</p>`,el=>{
     el.querySelector('#stFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const msg=el.querySelector('#stMsg');msg.textContent='Читаем выписку…';
-      try{const r=await stRead(f);if(!r||!r.length){msg.innerHTML='<b>Не нашли поступлений в файле.</b> Пришлите файл менеджеру — настроим чтение вашего банка, или добавьте доходы вручную.';return}
+      try{const r=await stRead(f);if(!r||!r.length){msg.innerHTML='<b>Не нашли поступлений в файле</b> ('+esc(f.name)+', '+Math.round(f.size/1024)+' КБ). Пришлите файл менеджеру — настроим чтение вашего банка, или добавьте доходы вручную.';return}
         ST={rows:r,file:f.name,month:null};const ms=[...new Set(r.map(x=>x.date.slice(0,7)))].sort();
         const t=today();const prev=ym(new Date(t.getFullYear(),t.getMonth()-1,1).getFullYear(),new Date(t.getFullYear(),t.getMonth()-1,1).getMonth());
         ST.month=ms.includes(prev)?prev:ms[ms.length-1];stReview()}
-      catch(err){msg.innerHTML='<b>Не удалось открыть файл.</b> Попробуйте выгрузить выписку в Excel или CSV.'}}})}
+      catch(err){msg.innerHTML='<b>Не удалось открыть файл.</b> '+esc(String(err&&err.message||err)).slice(0,120)+'. Попробуйте ещё раз или выгрузите выписку в Excel.'}}})}
 async function stRates(list){const need={};list.forEach(x=>{if(x.cur!=='GEL'&&!x.rate)need[x.cur+'|'+x.date]=1});
   await Promise.all(Object.keys(need).map(async k=>{const[c,d]=k.split('|');need[k]=await nbgRate(c,d)}));
   list.forEach(x=>{if(x.cur==='GEL')x.rate=1;else if(!x.rate)x.rate=need[x.cur+'|'+x.date]||null})}
