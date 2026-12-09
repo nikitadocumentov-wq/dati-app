@@ -146,7 +146,7 @@ h1{font-size:22px;font-weight:800;line-height:1.25}
 .sheet{visibility:hidden;position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);width:100%;max-width:480px;max-height:90vh;background:var(--card);border-radius:28px 28px 0 0;z-index:50;transition:transform .26s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
 .sheet.on{transform:translate(-50%,0);visibility:visible}
 .sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line2);margin:8px auto 0;flex:none}
-.sheet .x{all:unset;cursor:pointer;position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--sub)}
+.sheet .x svg{pointer-events:none}.sheet .x{all:unset;cursor:pointer;position:absolute;z-index:60;right:10px;top:8px;width:44px;height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--sub)}
 .sheet .in{overflow:auto;padding:14px 18px calc(18px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
 .sheet h2{font-size:19px;font-weight:800;line-height:1.3;padding-right:40px;margin:4px 0 6px}
 .sheet .art{display:block;width:84px;height:84px;object-fit:contain;margin:6px auto 4px}
@@ -421,7 +421,7 @@ function openSheet(html,onMount){
   $('#shade').classList.add('on');$('#sheet').classList.add('on');
   sheetStack.push(1);syncBack();if(onMount)onMount($('#sheetIn'));}
 function closeSheet(){$('#shade').classList.remove('on');$('#sheet').classList.remove('on');sheetStack=[];syncBack()}
-$('#shade').onclick=closeSheet;$('#sheetX').onclick=closeSheet;
+$('#shade').onclick=closeSheet;$('#sheetX').onclick=e=>{e.preventDefault();e.stopPropagation();closeSheet()};$('#sheetX').addEventListener('touchend',e=>{e.preventDefault();closeSheet()},{passive:false});
 function syncBack(){try{if(!tg||!tg.BackButton)return;if(sheetStack.length||S.sub)tg.BackButton.show();else tg.BackButton.hide()}catch(e){}}
 if(tg&&tg.BackButton)tg.BackButton.onClick(()=>{if(sheetStack.length)closeSheet();else if(S.sub){S.sub=null;render()}});
 
@@ -658,7 +658,7 @@ function renderTax(){
    <h2>${cur.st?'Подана — всё в порядке':today()>cur.dl?'Срок прошёл — подайте как можно скорее':today()<cur.open?'Подать с 1 по '+fmt(cur.dl):'Подать до '+fmt(cur.dl,true)}</h2>
    <p>Доход за ${MN[cur.m]}: ${money2(cur.sum)}. Налог 1%: ${money2(cur.sum*0.01)}.</p>
    <p style="font-size:13px">Подача — с 1 по 15 число за прошлый месяц. Если 15-е выходной — срок переносится на следующий рабочий день.</p></div>
-   <div class="btns two" style="margin-top:12px"><button class="btn main" data-act="addInc">+ Доход</button><button class="btn sec2" data-decl="${dl.indexOf(cur)}">Декларация</button></div><div class="btns" style="margin-top:8px"><button class="btn ghost" data-act="stmt">Загрузить выписку из банка</button></div>`;
+   <div class="btns two" style="margin-top:12px"><button class="btn main" data-act="addInc">+ Доход</button><button class="btn sec2" data-decl="${dl.indexOf(cur)}">Декларация</button></div><div class="btns" style="margin-top:8px"><button class="btn ghost" data-act="stmt">Загрузить выписку из банка</button><button class="btn ghost" data-act="incList">Мои доходы — изменить или удалить</button></div>`;
   h+=`<div class="sec">Годовой лимит 500 000 ₾</div><div class="card pad"><div class="row" style="margin-bottom:8px"><b class="sp">${money(inc)}</b><span class="muted small">осталось ${money(Math.max(0,LIMIT-inc))}</span></div><div class="bar"><i style="width:${Math.max(pct,1)}%"></i></div>
    <p class="small muted" style="margin:8px 0 0">${pct>=90?'<b style="color:var(--riskT)">Близко к лимиту.</b> Свяжитесь с нами заранее, чтобы перейти на другой режим без штрафов.':pct>=70?'Больше 70% лимита — стоит заранее обсудить следующий шаг.':'Лимит считается за календарный год. Пока он не превышен — налог 1% с дохода.'}</p></div>`;
   h+=`<div class="sec">Налоги ${y}</div><div class="stats"><button class="stat" data-act="incList"><b>${money(inc)}</b><span>доход ›</span></button><button class="stat"><b>${money2(inc*0.01)}</b><span>налог 1%</span></button><button class="stat" data-act="debt"><b>${S.cabinet==='done'?'0 ₾':'—'}</b><span>долг ›</span></button></div>`;
@@ -682,7 +682,7 @@ function openDecl(x){
    ${x.st?'<div class="note ok">Отмечено как поданная. Квитанцию из rs.ge храните у себя.</div>':''}
    ${x.unk?'<div class="note">Этот месяц был до начала работы с Dati. Отметьте, подана ли декларация — если нет, поможем подать.</div>':''}
    <div class="sec" style="margin-top:14px">Доходы месяца</div>
-   ${list.length?'<div class="card">'+list.map(i=>`<div class="li" style="cursor:default"><span class="ico">${I.bank}</span><span class="sp"><span class="t">${fmt(i.date)}</span><div class="s">${i.amt} ${i.cur}${i.cur!=='GEL'?' × '+i.rate:''}${i.desc?' · '+esc(i.desc):''}</div></span><span class="v">${money2(i.gel)}</span></div>`).join('')+'</div>':'<div class="note">Доходов за этот месяц нет. Если дохода не было — подаётся нулевая декларация.</div>'}
+   ${list.length?'<div class="card">'+list.map(i=>`<div class="li" style="cursor:default"><span class="ico">${I.bank}</span><span class="sp"><span class="t">${fmt(i.date)}</span><div class="s">${i.amt} ${i.cur}${i.cur!=='GEL'?' × '+i.rate:''}${i.desc?' · '+esc(i.desc):''}</div></span><span class="v">${money2(i.gel)}</span><button class="pill plain" data-ddel="${i.id}" style="height:36px;margin-left:6px">Удалить</button></div>`).join('')+'</div>':'<div class="note">Доходов за этот месяц нет. Если дохода не было — подаётся нулевая декларация.</div>'}
    <div class="btns" style="margin-top:14px">
     <button class="btn main" id="dAsk">${S.plan==='plus'?'Отправить на подачу':'Подать через Documenti — 150 ₾'}</button>
     <button class="btn sec2" id="dInc">+ Добавить доход</button>
@@ -691,6 +691,7 @@ function openDecl(x){
     el.querySelector('#dAsk').onclick=()=>contact('Здравствуйте! Хочу подать декларацию ИП за '+MN[x.m]+' '+x.y+'.\nДоход за месяц: '+money2(x.sum)+(list.length?' ('+list.length+' поступл.)':', нулевая')+'.');
     el.querySelector('#dInc').onclick=()=>addIncome(x.y,x.m);
     el.querySelector('#dSt').onclick=()=>stmtSheet();
+    el.querySelectorAll('[data-ddel]').forEach(b=>b.onclick=()=>{p.inc=p.inc.filter(i=>String(i.id)!==b.dataset.ddel);save();render();const nx=declList(p).find(d=>d.key===x.key);sheetStack.pop();openDecl(nx||x);toast('Доход удалён')});
     el.querySelector('#dMark').onclick=()=>{if(x.st)delete p.decl[x.key];else p.decl[x.key]=list.length?'filed':'zero';save();closeSheet();render();haptic('ok');toast(x.st?'Отметка снята':'Отмечено. Спасибо!')};
   })}
 
@@ -741,7 +742,8 @@ function amtSheet(){
 function incListSheet(){
   const p=P();const l=p.inc.slice().sort((a,b)=>b.date.localeCompare(a.date));
   openSheet(`<h2>Доходы</h2>${l.length?'<div class="card">'+l.map(i=>`<div class="li" style="cursor:default"><span class="ico">${I.bank}</span><span class="sp"><span class="t">${fmt(i.date)}</span><div class="s">${i.amt} ${i.cur}${i.cur!=='GEL'?' × '+i.rate:''}</div></span><span class="v">${money2(i.gel)}</span><button class="pill plain" data-del="${i.id}" style="height:36px;margin-left:6px">Удалить</button></div>`).join('')+'</div>':'<div class="note">Пока нет доходов. Добавьте первый — посчитаем налог и лимит.</div>'}
-   <div class="btns" style="margin-top:14px"><button class="btn main" id="ilAdd">+ Добавить доход</button></div>`,el=>{
+   <div class="btns" style="margin-top:14px"><button class="btn main" id="ilAdd">+ Добавить доход</button>${l.length?'<button class="btn ghost" id="ilWipe">Удалить все доходы</button>':''}</div>`,el=>{
+    const w=el.querySelector('#ilWipe');if(w)w.onclick=()=>{if(w.dataset.c){p.inc=[];save();render();incListSheet();toast('Все доходы удалены')}else{w.dataset.c=1;w.textContent='Нажмите ещё раз — удалить все '+l.length;w.style.color='var(--riskT)'}};
     el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{p.inc=p.inc.filter(i=>String(i.id)!==b.dataset.del);save();render();incListSheet();toast('Удалено')});
     el.querySelector('#ilAdd').onclick=()=>addIncome()})}
 
@@ -952,10 +954,12 @@ function settingsSheet(){
    
    <button class="li" data-set="ie"><span class="ico">${I.tax}</span><span class="sp"><span class="t">У меня есть ИП</span><div class="s">${P().ie?'Включено':'Выключено'}</div></span>${I.chev}</button>
    <button class="li" data-set="onb"><span class="ico">${I.home}</span><span class="sp"><span class="t">Пройти вход заново</span><div class="s">Данные сохранятся</div></span>${I.chev}</button>
+   <button class="li" data-set="upd"><span class="ico">${I.home}</span><span class="sp"><span class="t">Обновить приложение</span><div class="s">Версия ${APP_V}</div></span>${I.chev}</button>
    <button class="li" data-set="about"><span class="ico">${I.doc}</span><span class="sp"><span class="t">О приложении</span><div class="s">Dati by Documenti · тестовая версия</div></span>${I.chev}</button></div>
    <div class="btns" style="margin-top:14px"><button class="btn ghost" id="wipe">Удалить мои данные</button></div>`,el=>{
     el.querySelector('[data-set="ie"]').onclick=()=>{P().ie=!P().ie;save();render();settingsSheet()};
     el.querySelector('[data-set="onb"]').onclick=()=>{closeSheet();ob={step:0,dirs:(S.dirs||[]).slice(),dates:{},ie:P().ie,visaDays:365};S.onb=false;render()};
+    el.querySelector('[data-set="upd"]').onclick=()=>{toast('Обновляем…');checkUpdate(true)};
     el.querySelector('[data-set="about"]').onclick=()=>openSheet(`<div class="logo">${LOGO}<div><b>Dati</b><span>by Documenti</span></div></div><p style="text-align:center" class="muted small">Тестовая версия. Данные хранятся на вашем устройстве и в вашем Telegram.</p><p class="small">Компания: DOCUMENTI.GE LLC, Батуми. Мы не даём гарантий результата — решения принимают государственные органы. Налог по декларации вы платите сами.</p>`);
     el.querySelector('#wipe').onclick=()=>{const b=el.querySelector('#wipe');if(b.dataset.c){S=defaults();ob={step:0,dirs:[],dates:{},ie:false};save();try{tg&&tg.CloudStorage&&tg.CloudStorage.removeItem(KEY)}catch(e){}closeSheet();render();toast('Данные удалены')}else{b.dataset.c=1;b.textContent='Нажмите ещё раз, чтобы удалить';b.style.color='var(--riskT)'}}})}
 function certsSheet(){openSheet(`<h2>Справки</h2><div class="card">
@@ -1036,6 +1040,11 @@ function runDemo(k){
     cabinet:cabinetSheet,certs:certsSheet,invoice:invoiceSheet,svc:()=>openSvc('turnkey'),sub:subSheet,settings:settingsSheet,
     faq:()=>{const f=FAQ[4];openSheet(`<h2>${f[0]}</h2><p style="margin:6px 0 14px;font-size:15px">${f[1]}</p><div class="btns"><button class="btn ghost">Остался вопрос — написать</button></div>`)}};
   if(sh[k]){document.getElementById('sheet').style.transition='none';sh[k]()}}
+const APP_V='20261209-5';
+async function checkUpdate(force){try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());const m=t.match(/const APP_V='([^']+)'/);
+  if(m&&(force||m[1]!==APP_V)){let done='';try{done=sessionStorage.getItem('dati_up')||''}catch(e){}if(!force&&done===m[1])return false;try{sessionStorage.setItem('dati_up',m[1])}catch(e){}
+    location.replace(location.pathname+'?v='+m[1]+'-'+Date.now()+location.hash);return true}}catch(e){}return false}
+checkUpdate(false);
 (function boot(){
   if(DEMO){start(demoState(DEMO));runDemo(DEMO);return}
   const local=load();
