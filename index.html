@@ -757,9 +757,9 @@ function stNum(v){if(typeof v==='number')return v;if(v==null)return NaN;let s=St
 function stDate(v){if(v instanceof Date&&!isNaN(v))return iso(v);if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return iso(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()))}
   const s=String(v||'').trim();let m=s.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
   m=s.match(/(\d{1,2})[-.\/](\d{1,2})[-.\/](\d{2,4})/);if(m){let y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}return null}
-const ST_RX={date:/date|თარიღ|დათ|дата/i,credit:/credit|incom|inflow|ჩარიცხ|შემოს|кредит|приход|поступ|зачисл/i,debit:/debit|outflow|ჩამოწ|გასავ|дебет|расход|списан/i,
-  amount:/amount|sum\b|თანხ|сумм/i,cur:/currency|ccy|ვალუტ|валют/i,desc:/descr|purpose|detail|narrat|დანიშნ|აღწერ|назнач|описан|коммент/i,party:/payer|sender|partner|counterpart|გამგზავნ|გადამხდ|კონტრაგ|контраг|отправ|платель/i};
-const ST_SKIP=/own account|between (own|your)|საკუთარ|კონვერტ|convers|exchange|конверт|обмен|между свои|cash ?back|refund|возврат|interest|პროცენტ|deposit|депозит/i;
+const ST_RX={date:/date|თარიღ|დათ|дата/i,credit:/credit|paid ?in\b|money ?in|received|incom|inflow|ჩარიცხ|შემოს|кредит|приход|поступ|зачисл/i,debit:/debit|paid ?out|money ?out|outflow|ჩამოწ|გასავ|дебет|расход|списан/i,
+  amount:/amount|sum\b|თანხ|сумм/i,cur:/currency|ccy|ვალუტ|валют/i,desc:/descr|purpose|detail|narrat|დანიშნ|აღწერ|назнач|описан|коммент/i,party:/additional|information|payer|sender|partner|counterpart|გამგზავნ|გადამხდ|კონტრაგ|контраг|отправ|платель/i};
+const ST_SKIP=/own account|between (own|your)|your accounts|commission|sakomisio|shegroveba|комисс|საკომისიო|საკუთარ|კონვერტ|convers|exchange|конверт|обмен|между свои|cash ?back|refund|возврат|interest|პროცენტ|deposit|депозит/i;
 const CURS=['USD','EUR','GEL','RUB','GBP','TRY','AMD','KZT','UAH','BYN'];
 function stFromTable(rows){
   let hi=-1,map={};
@@ -770,20 +770,36 @@ function stFromTable(rows){
   const head=rows[hi].map(x=>String(x||''));
   let fileCur=null;const all=rows.slice(0,hi+1).flat().join(' ');for(const c of CURS)if(new RegExp('\\b'+c+'\\b').test(all)){fileCur=c;break}
   const out=[];
-  for(const r of rows.slice(hi+1)){const date=stDate(r[map.date]);if(!date)continue;
+  let last=null;
+  for(const r of rows.slice(hi+1)){const date=stDate(r[map.date]);
+    if(!date){if(last&&map.desc!=null){const ex=[map.desc,map.party].filter(k=>k!=null).map(k=>String(r[k]||'').trim()).filter(Boolean).join(' ');if(ex&&last.desc.length<200){last.desc=(last.desc+' '+ex).trim();last.skip=ST_SKIP.test(last.desc);if(last.skip)last.on=false}}continue}
+    last=null;
     let a=NaN;if(map.credit!=null)a=stNum(r[map.credit]);if(!(a>0)&&map.credit==null&&map.amount!=null){a=stNum(r[map.amount])}
     if(!(a>0))continue;
     let cur=map.cur!=null?String(r[map.cur]||'').toUpperCase().trim():'';if(!CURS.includes(cur)){const h=head[map.credit!=null?map.credit:map.amount].toUpperCase();cur=CURS.find(c=>h.includes(c))||fileCur||'GEL'}
-    const desc=[map.party!=null?r[map.party]:'',map.desc!=null?r[map.desc]:''].filter(Boolean).join(' · ').toString().slice(0,140);
-    out.push({date,amt:Math.round(a*100)/100,cur,desc,on:!ST_SKIP.test(desc),skip:ST_SKIP.test(desc)})}
+    const desc=[map.desc!=null?r[map.desc]:'',map.party!=null?r[map.party]:''].filter(Boolean).join(' · ').toString().slice(0,140);
+    last={date,amt:Math.round(a*100)/100,cur,desc:String(desc),on:!ST_SKIP.test(desc),skip:ST_SKIP.test(desc)};out.push(last)}
   return out}
 async function stFromPdf(buf){
   await loadScript(PDF_SRC);const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=PDF_WORKER;
-  const doc=await lib.getDocument({data:buf}).promise;const rows=[];
-  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();const lines={};
-    tc.items.forEach(it=>{const y=Math.round(it.transform[5]/3)*3;(lines[y]=lines[y]||[]).push({x:it.transform[4],s:it.str})});
-    Object.keys(lines).sort((a,b)=>b-a).forEach(y=>rows.push(lines[y].sort((a,b)=>a.x-b.x).map(o=>o.s).filter(s=>s.trim())))}
-  return stFromTable(rows)}
+  const doc=await lib.getDocument({data:buf}).promise;const lines=[];
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();const L=[];
+    tc.items.filter(it=>it.str.trim()).forEach(it=>{const y=it.transform[5],o={x:it.transform[4],w:it.width||0,s:it.str.trim()};let l=L.find(q=>Math.abs(q.y-y)<2.5);if(!l){l={y,it:[]};L.push(l)}l.it.push(o)});
+    L.sort((a,b)=>b.y-a.y).forEach(l=>{l.it.sort((a,b)=>a.x-b.x);l.p=p;lines.push(l)})}
+  const txt=l=>l.it.map(o=>o.s).join(' ');
+  const hi=lines.findIndex(l=>ST_RX.date.test(txt(l))&&(/paid|credit|debit|amount|сумм|приход|თანხ|შემოს|ჩარიცხ/i.test(txt(l))));
+  if(hi<0)return stFromTable(lines.map(l=>l.it.map(o=>o.s)));
+  const cols=lines[hi].it.map(o=>({name:o.s,l:o.x,c:o.x+o.w/2,r:o.x+o.w}));
+  let start=hi+1;const nx=lines[hi+1];
+  if(nx&&!stDate(txt(nx))&&nx.it.length<=cols.length&&nx.it.every(o=>o.s.length<14)){nx.it.forEach(o=>{const c=o.x+o.w/2;let b=cols[0];cols.forEach(k=>{if(Math.abs(k.c-c)<Math.abs(b.c-c))b=k});b.name+=' '+o.s});start=hi+2}
+  const head=cols.map(k=>k.name);const rows=[head];
+  for(const l of lines.slice(start)){if(ST_RX.date.test(txt(l))&&/paid|credit|amount/i.test(txt(l)))continue;const r=head.map(()=>'');
+    l.it.forEach(o=>{const num=/^-?[\d\s,.]+$/.test(o.s)&&!stDate(o.s);let bi=0;if(num){const c=o.x+o.w;cols.forEach((k,i)=>{if(Math.abs(k.r-c)<Math.abs(cols[bi].r-c))bi=i})}else{const dm=o.s.match(/^(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})\s+(.+)$/);const di=cols.findIndex(k=>ST_RX.date.test(k.name)),de=cols.findIndex(k=>ST_RX.desc.test(k.name));
+        if(dm&&di>-1&&de>-1){r[di]=dm[1];r[de]=(r[de]?r[de]+' ':'')+dm[2];return}cols.forEach((k,i)=>{const b=i?(cols[i-1].r+k.l)/2:-1e9;if(o.x>=b-2)bi=i});if(bi===di&&!stDate(o.s)&&bi+1<cols.length)bi++}
+      // текст левее первой числовой колонки не должен попасть в суммы
+      r[bi]=(r[bi]?r[bi]+' ':'')+o.s});rows.push(r)}
+  const pre=lines.slice(0,hi).map(l=>l.it.map(o=>o.s));
+  return stFromTable(pre.concat(rows))}
 async function stRead(file){
   const name=file.name.toLowerCase();const buf=await file.arrayBuffer();
   if(name.endsWith('.pdf'))return stFromPdf(buf);
