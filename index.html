@@ -908,7 +908,7 @@ function rsDraw(){
     if(q('#rCodeGo'))q('#rCodeGo').onclick=async()=>{const c=q('#rCode').value.trim();if(!c){toast('Введите код');return}
       RS.step='busy';RS.busy='Проверяем код';rsRedraw();try{const r=await rsCall('code',{sid:RS.sid,code:c});RS.shot=r.shot;if(r.state==='ok')await rsPrepare();else{RS.step='error';RS.err=r.state==='nofield'?'Сессия rs.ge потерялась (адрес: '+(r.url||'?')+'). Нажмите «Попробовать ещё раз» — понадобится новый код.':'Код не принят. Попробуйте ещё раз.';rsRedraw()}}catch(e){rsErr(e)}};
     if(q('#rSend'))q('#rSend').onclick=async()=>{const b=q('#rSend');if(!b.dataset.c){b.dataset.c=1;b.textContent='Точно подать? Нажмите ещё раз';return}
-      RS.step='busy';RS.busy='Подаём декларацию';rsRedraw();try{const r=await rsCall('submit',{sid:RS.sid,confirm:'ПОДАТЬ'});RS.shot=r.shot;RS.log.push('кнопка подачи: '+(r.clicked||'не найдена'));
+      RS.step='busy';RS.busy='Подаём декларацию';rsRedraw();try{const r=await rsCall('submit',{sid:RS.sid,confirm:'ПОДАТЬ'});RS.shot=r.shot;if(r.error){RS.step='error';RS.err=r.error;rsRedraw();return}RS.log.push('кнопка подачи: '+(r.clicked||'не найдена'));
         if(r.clicked){P().decl[RS.x.key]=(RS.inc20+RS.inc21)>0?'filed':'zero';save();render()}RS.step='done';rsRedraw()}catch(e){rsErr(e)}};
     if(q('#rCancel'))q('#rCancel').onclick=()=>{rsCall('close',{sid:RS.sid}).catch(()=>{});closeSheet();toast('Не подано. Черновик остался в rs.ge')};
     if(q('#rClose'))q('#rClose').onclick=()=>{rsCall('close',{sid:RS.sid}).catch(()=>{});closeSheet()};
@@ -1089,8 +1089,8 @@ function runDemo(k){
     cabinet:cabinetSheet,certs:certsSheet,invoice:invoiceSheet,svc:()=>openSvc('turnkey'),sub:subSheet,settings:settingsSheet,
     faq:()=>{const f=FAQ[4];openSheet(`<h2>${f[0]}</h2><p style="margin:6px 0 14px;font-size:15px">${f[1]}</p><div class="btns"><button class="btn ghost">Остался вопрос — написать</button></div>`)}};
   if(sh[k]){document.getElementById('sheet').style.transition='none';sh[k]()}}
-const APP_V='20261209-7';
-async function checkUpdate(force){try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());const m=t.match(/const APP_V='([^']+)'/);
+const APP_V='20261210-1';
+async function checkUpdate(force){try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());const m=t.match(/const APP_V='20261210-1']+)'/);
   if(m&&(force||m[1]!==APP_V)){let done='';try{done=sessionStorage.getItem('dati_up')||''}catch(e){}if(!force&&done===m[1])return false;try{sessionStorage.setItem('dati_up',m[1])}catch(e){}
     location.replace(location.pathname+'?v='+m[1]+'-'+Date.now()+location.hash);return true}}catch(e){}return false}
 checkUpdate(false);
